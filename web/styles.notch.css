@@ -209,11 +209,12 @@
   translate: -50% 0;
   transform-origin: 50% 0;
 }
-/* The hover glance shows only the device row. */
+/* The glance shows only the device row. The rest stays hidden while the
+   island is collapsed too, so closing the glance doesn't flash it in. */
 .physical-notch #view-main :is(#noise-section, #bass-section, .header-actions, #my-devices, footer) {
   transition: opacity 280ms ease 90ms, filter 320ms ease 70ms;
 }
-.physical-notch[data-mode="preview"] #view-main :is(#noise-section, #bass-section, .header-actions, #my-devices, footer) {
+.physical-notch:not([data-mode="expanded"]) #view-main :is(#noise-section, #bass-section, .header-actions, #my-devices, footer) {
   opacity: 0;
   filter: blur(8px);
   transition: opacity 120ms ease, filter 120ms ease;
