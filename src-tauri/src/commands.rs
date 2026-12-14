@@ -63,6 +63,18 @@ pub fn set_island_mode(app: AppHandle, mode: String) {
     let _ = (app, mode);
 }
 
+/// The size the island is settling to, so only that shape takes the mouse.
+#[tauri::command]
+pub fn set_island_hit(app: AppHandle, width: f64, height: f64) {
+    #[cfg(target_os = "macos")]
+    {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || crate::island::set_hit_size(&handle, width, height));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, width, height);
+}
+
 #[tauri::command]
 pub fn dismiss_panel(app: AppHandle) {
     let handle = app.clone();

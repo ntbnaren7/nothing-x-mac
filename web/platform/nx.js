@@ -87,6 +87,8 @@ const nx = {
   onPanelShown: (cb) => panelListeners.push(cb),
   onIsland: (cb) => islandListeners.push(cb),
   setIslandMode: (mode) => invoke('set_island_mode', { mode }),
+  setIslandHit: (width, height) => invoke('set_island_hit', { width, height }),
+  onIslandHover: (cb) => listen('island:hover', ({ payload }) => cb(payload)),
   dismiss: () => invoke('dismiss_panel'),
   quit: () => invoke('quit'),
   openAuthor: () => invoke('open_author'),

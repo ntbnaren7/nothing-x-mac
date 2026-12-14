@@ -55,6 +55,7 @@ fn main() {
             eq_presets::write_eq_presets,
             commands::set_height,
             commands::set_island_mode,
+            commands::set_island_hit,
             commands::dismiss_panel,
             commands::set_tooltip,
             commands::open_author,

@@ -80,6 +80,7 @@ function renderBattery(battery, caps) {
     el.classList.toggle('low', Boolean(info && !info.charging && info.level <= LOW_BATTERY));
     el.querySelector('.pct').textContent = info ? `${info.level}%` : '—';
     el.querySelector('.fill').style.width = info ? `${info.level}%` : '0';
+    el.style.setProperty('--level', info ? info.level : 0);
   }
 }
 
@@ -137,6 +138,12 @@ function applyPlatform(platform, appName) {
 
   // Windows flyouts keep their buttons in a bar along the bottom.
   if (platform === 'windows') $('#view-main footer').append($('.header-actions'));
+  // macOS keeps the main view to the device and its listening controls: the
+  // earbud controls join the toolbar and the credit moves to Quick Settings.
+  if (platform === 'macos') {
+    $('.header-actions').prepend($('#gesture-shortcut'));
+    $('#view-settings').append($('#made-by-link'));
+  }
 }
 
 async function main() {
@@ -195,26 +202,31 @@ async function main() {
   $('#quit').addEventListener('click', () => nx.quit());
   setupUpdates(nx);
 
-  // A glance stops after the listening modes. The full panel can keep growing
-  // for settings and other pages without reshaping the compact island.
+  // The glance shows the device row: picture, name and battery. The
+  // full panel keeps growing for settings and other pages.
   const panel = $('#panel');
-  const noise = $('#noise-section');
+  const glance = ['#device-portrait', '.device-badge', '.header-text', '.battery'];
   let lastHeight;
   let lastPreview;
   const sizePanel = new ResizeObserver(() => {
     const bounds = panel.getBoundingClientRect();
-    const glance = noise.getClientRects().length ? noise : $('.empty');
     const height = Math.ceil(bounds.height);
-    const preview = glance.getClientRects().length
-      ? Math.min(height, Math.ceil(glance.getBoundingClientRect().bottom - bounds.top + 21))
-      : height;
+    let preview = height;
+    if (!panel.classList.contains('disconnected') && views.isOpen('view-main')) {
+      const bottom = Math.max(...glance.map((sel) => {
+        const el = $(`#view-main ${sel}`);
+        return el?.getClientRects().length ? el.getBoundingClientRect().bottom : 0;
+      }));
+      if (bottom > bounds.top) preview = Math.min(height, Math.ceil(bottom - bounds.top + 20));
+    }
     if (height === lastHeight && preview === lastPreview) return;
     lastHeight = height;
     lastPreview = preview;
+    island?.setBody(height, preview);
     nx.setHeight(height, preview);
   });
   sizePanel.observe(panel);
-  sizePanel.observe(noise);
+  for (const view of document.querySelectorAll('#panel > .view')) sizePanel.observe(view);
 }
 
 main();

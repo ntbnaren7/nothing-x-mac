@@ -135,7 +135,9 @@ window.createControls = function createControls({ api, views, symbols }) {
     const enabled = next.connected && Boolean(caps);
     const canSetDial = enabled && caps.caseSlots.length > 0 && Object.keys(next.gestures.case).length > 0;
     shortcut.hidden = !enabled || document.documentElement.dataset.platform !== 'macos';
-    shortcut.textContent = canSetDial ? 'Earbud and case controls' : 'Earbud controls';
+    const label = canSetDial ? 'Earbud and case controls' : 'Earbud controls';
+    shortcut.querySelector('.gesture-label').textContent = label;
+    shortcut.title = label;
     for (const [budSide, el] of Object.entries(batteryBuds)) {
       el.classList.toggle('clickable', enabled);
       el.title = enabled ? `${budSide === 'left' ? 'Left' : 'Right'} earbud controls` : '';

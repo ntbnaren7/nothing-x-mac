@@ -9,13 +9,20 @@
   </head>
   <body>
     <div id="island-shell">
+    <div id="island" class="island">
+    <span class="island-flare island-flare-left" aria-hidden="true"></span>
+    <span class="island-flare island-flare-right" aria-hidden="true"></span>
+    <div class="island-body">
       <button type="button" id="island-trigger" class="island-top" aria-controls="panel" aria-expanded="false" aria-label="Open Nothing X" hidden>
         <span class="island-wing island-wing-left" aria-hidden="true">
-          <i class="sym" data-sym="headphones"></i>
+          <span id="island-art-slot" class="island-art-slot" hidden>
+            <img id="island-art" class="island-art" alt="" decoding="async" />
+          </span>
+          <i class="sym island-glyph" data-sym="headphones"></i>
           <span class="island-indicator"></span>
         </span>
         <span class="island-wing island-wing-right" aria-hidden="true">
-          <span id="island-battery">—</span>
+          <span class="island-ring"></span>
         </span>
       </button>
     <div id="panel" class="panel disconnected">
@@ -116,8 +123,9 @@
           </div>
         </div>
       </section>
-      <button type="button" class="gesture-shortcut" id="gesture-shortcut" hidden>
-        Earbud controls
+      <button type="button" class="gesture-shortcut" id="gesture-shortcut" title="Earbud controls" hidden>
+        <i class="sym" data-sym="gestures" aria-hidden="true"></i>
+        <span class="gesture-label">Earbud controls</span>
       </button>
       </div>
 
@@ -308,6 +316,8 @@
           </div>
         </div>
       </div>
+    </div>
+    </div>
     </div>
     </div>
 

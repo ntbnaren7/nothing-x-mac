@@ -297,6 +297,15 @@ let bridge = Bridge()
 
 // Quit cleanly on signals (app quit, Ctrl-C, terminal closed).
 var signalSources: [DispatchSourceSignal] = []
+// Signals and stdin are watched off the main queue, because IOBluetooth blocks
+// the main thread while macOS asks for Bluetooth permission. Leave cleanly
+// through the main queue, but leave regardless if it doesn't answer, so the
+// helper can never outlive the app.
+let lifecycleQueue = DispatchQueue(label: "nx-bridge.lifecycle")
+func requestExit() {
+    DispatchQueue.main.async { bridge.shutdown() }
+    lifecycleQueue.asyncAfter(deadline: .now() + 2) { _exit(0) }
+}
 // A pipe read can end in the middle of a JSON command. Process complete lines on the main queue.
 var pendingInput = Data()
 func consumeInput(_ chunk: Data) {
@@ -321,8 +330,8 @@ enum NXBridgeMain {
     static func main() {
         for sig in [SIGTERM, SIGINT, SIGHUP] {
             signal(sig, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
-            source.setEventHandler { bridge.shutdown() }
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: lifecycleQueue)
+            source.setEventHandler { requestExit() }
             source.resume()
             signalSources.append(source)
         }
@@ -331,7 +340,7 @@ enum NXBridgeMain {
             let chunk = handle.availableData
             if chunk.isEmpty {
                 handle.readabilityHandler = nil
-                DispatchQueue.main.async { bridge.shutdown() }
+                requestExit()
                 return
             }
             DispatchQueue.main.async { consumeInput(chunk) }

@@ -3,13 +3,15 @@
 use std::{collections::BTreeMap, sync::OnceLock};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use objc2::MainThreadMarker;
+use objc2::{define_class, msg_send, rc::Retained, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSColor, NSColorSpace,
-    NSFloatingWindowLevel, NSFontWeightRegular, NSImage, NSImageSymbolConfiguration, NSScreen,
-    NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior, NSWorkspace,
+    NSApplication, NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep, NSColor,
+    NSColorSpace, NSEvent, NSFloatingWindowLevel, NSFontWeightRegular, NSImage,
+    NSImageSymbolConfiguration, NSPanel, NSResponder, NSScreen, NSStatusWindowLevel,
+    NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowCollectionBehavior,
+    NSWindowOrderingMode, NSWindowStyleMask,
 };
-use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSDictionary, NSObject, NSPoint, NSRect, NSSize, NSString};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
 pub const NAME: &str = "macos";
@@ -23,7 +25,6 @@ pub struct Notch {
     pub width: f64,
     pub height: f64,
     pub screen_height: f64,
-    pub frame_interval: f64,
 }
 
 impl Notch {
@@ -50,19 +51,131 @@ impl Notch {
                 width,
                 height: inset,
                 screen_height: frame.size.height,
-                frame_interval: 1.0 / (screen.maximumFramesPerSecond().clamp(30, 120) as f64),
             })
         })
     }
 
     pub fn resize(&self, window: &tauri::WebviewWindow, width: f64, height: f64) {
         let Some(native) = native_window(window) else { return };
-        let frame = NSRect::new(
-            NSPoint::new(self.center - width / 2.0, self.top - height),
-            NSSize::new(width, height),
-        );
+        let frame = self.frame(width, height);
         if native.frame() != frame {
             native.setFrame_display(frame, true);
+        }
+    }
+
+    /// Whether a screen point lies within a top-anchored island of this size.
+    pub fn contains(&self, point: NSPoint, width: f64, height: f64) -> bool {
+        (point.x - self.center).abs() <= width / 2.0 && point.y <= self.top && point.y >= self.top - height
+    }
+
+    fn frame(&self, width: f64, height: f64) -> NSRect {
+        NSRect::new(NSPoint::new(self.center - width / 2.0, self.top - height), NSSize::new(width, height))
+    }
+}
+
+struct SensorIvars {
+    on_change: Box<dyn Fn(bool)>,
+}
+
+define_class!(
+    // A transparent view that only reports the pointer entering and leaving it.
+    #[unsafe(super(NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "NXMIslandSensorView"]
+    #[ivars = SensorIvars]
+    struct SensorView;
+
+    impl SensorView {
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, _event: &NSEvent) {
+            (self.ivars().on_change)(true);
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            (self.ivars().on_change)(false);
+        }
+    }
+);
+
+/// An invisible window over the collapsed island. While the island is
+/// collapsed it is the only thing watching the pointer, and the window server
+/// tells it when the pointer arrives, so the app gets no events at all while
+/// the mouse moves elsewhere.
+pub struct HoverSensor {
+    panel: Retained<NSPanel>,
+}
+
+impl HoverSensor {
+    pub fn new(on_change: impl Fn(bool) + 'static) -> Option<Self> {
+        let main = MainThreadMarker::new()?;
+        let rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
+        // A non-activating panel, so a click that lands on it never brings the
+        // app forward.
+        let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
+            main.alloc(),
+            rect,
+            NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
+            NSBackingStoreType::Buffered,
+            false,
+        );
+        // The struct owns the panel, so AppKit must not release it on close.
+        unsafe { panel.setReleasedWhenClosed(false) };
+        panel.setOpaque(false);
+        panel.setBackgroundColor(Some(&NSColor::clearColor()));
+        panel.setHasShadow(false);
+        // Transparent windows let the mouse through unless told otherwise.
+        panel.setIgnoresMouseEvents(false);
+        panel.setLevel(NSStatusWindowLevel);
+        panel.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::FullScreenAuxiliary
+                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::IgnoresCycle,
+        );
+
+        let view = SensorView::alloc(main).set_ivars(SensorIvars { on_change: Box::new(on_change) });
+        let view: Retained<SensorView> = unsafe { msg_send![super(view), initWithFrame: rect] };
+        let options = NSTrackingAreaOptions::MouseEnteredAndExited
+            | NSTrackingAreaOptions::ActiveAlways
+            | NSTrackingAreaOptions::InVisibleRect;
+        // The view keeps the area; the area does not retain its owner.
+        let area = unsafe {
+            NSTrackingArea::initWithRect_options_owner_userInfo(
+                main.alloc(),
+                rect,
+                options,
+                Some(&view),
+                None,
+            )
+        };
+        view.addTrackingArea(&area);
+        panel.setContentView(Some(&view));
+        Some(Self { panel })
+    }
+
+    /// Covers a top-anchored island of this size, just beneath `island`.
+    pub fn place(&self, notch: &Notch, width: f64, height: f64, island: &tauri::WebviewWindow) {
+        let frame = notch.frame(width, height);
+        if self.panel.frame() != frame {
+            self.panel.setFrame_display(frame, false);
+        }
+        match native_window(island) {
+            Some(island) => self.panel.orderWindow_relativeTo(NSWindowOrderingMode::Below, island.windowNumber()),
+            None => self.panel.orderFrontRegardless(),
+        }
+    }
+
+    pub fn hide(&self) {
+        self.panel.orderOut(None);
+    }
+}
+
+/// Passes clicks and hovers to whatever is beneath the window.
+pub fn set_click_through(window: &tauri::WebviewWindow, through: bool) {
+    if let Some(native) = native_window(window) {
+        if native.ignoresMouseEvents() != through {
+            native.setIgnoresMouseEvents(through);
         }
     }
 }
@@ -73,10 +186,6 @@ pub fn prepare_island_window(window: &tauri::WebviewWindow) {
         native.setLevel(NSStatusWindowLevel);
         native.setHasShadow(false);
     }
-}
-
-pub fn reduce_motion() -> bool {
-    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
 
 pub fn order_island_front(window: &tauri::WebviewWindow) {
@@ -131,6 +240,8 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("qsFind", "speaker.wave.2.fill"),
     ("qsSpatial", "person.spatialaudio.fill"),
     ("heart", "heart.fill"),
+    ("gestures", "hand.tap"),
+    ("devices", "earbuds"),
     ("qsPersonalSound", "waveform.and.person.filled"),
     ("qsDual", "macbook.and.iphone"),
     ("popUpChevrons", "chevron.up.chevron.down"),

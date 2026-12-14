@@ -19,7 +19,7 @@ use crate::{platform, tray};
 
 pub const LABEL: &str = "popover";
 #[cfg(target_os = "macos")]
-pub const WIDTH: f64 = 464.0;
+pub const WIDTH: f64 = 492.0;
 #[cfg(not(target_os = "macos"))]
 const WIDTH: f64 = 300.0;
 /// Height before the page reports its real one (matches the window config).
