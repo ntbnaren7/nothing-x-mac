@@ -7,7 +7,7 @@ use serde_json::Value;
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{app_name, bridge::Bridge, platform, popover, tray, AUTHOR_URL};
+use crate::{app_name, bridge::{Bridge, DeviceList}, platform, popover, tray, AUTHOR_URL};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,7 +37,22 @@ pub fn init(app: AppHandle) -> InitInfo {
 /// Keeps the window as tall as the panel's content.
 #[tauri::command]
 pub fn set_height(app: AppHandle, window: WebviewWindow, height: f64) {
-    popover::set_height(&app, &window, height);
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || popover::set_height(&handle, &window, height));
+}
+
+#[tauri::command]
+pub fn open_notch(app: AppHandle, window: WebviewWindow) {
+    if window.label() == "notch" {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || popover::show(&handle, None));
+    }
+}
+
+#[tauri::command]
+pub fn dismiss_panel(app: AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || popover::hide(&handle));
 }
 
 #[tauri::command]
@@ -67,8 +82,18 @@ pub fn bridge_connection(bridge: State<Bridge>) -> Option<Value> {
     bridge.connection()
 }
 
+#[tauri::command]
+pub fn bridge_devices(bridge: State<Bridge>) -> DeviceList {
+    bridge.devices()
+}
+
+#[tauri::command]
+pub fn bridge_select_device(bridge: State<Bridge>, address: String) -> bool {
+    bridge.select_device(&address)
+}
+
 /// Sends raw bytes (hex) to the earbuds.
 #[tauri::command]
-pub fn bridge_write(bridge: State<Bridge>, hex: String) {
-    bridge.write(&hex);
+pub fn bridge_write(bridge: State<Bridge>, hex: String, address: String) {
+    bridge.write(&hex, &address);
 }

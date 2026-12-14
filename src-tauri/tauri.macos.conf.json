@@ -10,7 +10,7 @@
         "label": "popover",
         "url": "index.html",
         "title": "Nothing X Mac",
-        "width": 300,
+        "width": 416,
         "height": 360,
         "visible": false,
         "focus": false,
@@ -23,12 +23,24 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "acceptFirstMouse": true,
-        "backgroundThrottling": "disabled",
-        "windowEffects": {
-          "effects": ["menu"],
-          "state": "active",
-          "radius": 12
-        }
+        "backgroundThrottling": "disabled"
+      },
+      {
+        "label": "notch",
+        "url": "notch.html",
+        "title": "Open Nothing X",
+        "width": 160,
+        "height": 16,
+        "visible": false,
+        "focus": false,
+        "focusable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "acceptFirstMouse": true
       }
     ]
   },

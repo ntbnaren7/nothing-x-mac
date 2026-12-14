@@ -50,6 +50,8 @@ fn main() {
             eq_presets::read_eq_presets,
             eq_presets::write_eq_presets,
             commands::set_height,
+            commands::open_notch,
+            commands::dismiss_panel,
             commands::set_tooltip,
             commands::open_author,
             updates::update_status,
@@ -57,6 +59,8 @@ fn main() {
             updates::open_update_release,
             commands::quit,
             commands::bridge_connection,
+            commands::bridge_devices,
+            commands::bridge_select_device,
             commands::bridge_write,
             popup_menu::popup_menu,
         ])
@@ -77,6 +81,8 @@ fn main() {
             login_item::enable_on_first_run(&handle);
             app.manage(bridge::Bridge::start(&handle));
             tray::create(&handle)?;
+            #[cfg(target_os = "macos")]
+            popover::show_notch_tab(&handle);
             updates::start(handle.clone());
             #[cfg(windows)]
             if !tray_guide::is_startup(std::env::args()) {

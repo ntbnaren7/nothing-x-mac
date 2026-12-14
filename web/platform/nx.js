@@ -15,8 +15,9 @@ let appName = 'Nothing X';
 // How long to wait for a menu choice after the menu reports it closed.
 const MENU_CHOICE_GRACE_MS = 150;
 
-const device = new NothingDevice(new BluetoothBridge({ invoke, listen }));
-const accentListeners = [];
+const bridge = new BluetoothBridge({ invoke, listen });
+const device = new NothingDevice(bridge);
+const panelListeners = [];
 
 // ---- tray tooltip -----------------------------------------------------------
 
@@ -65,7 +66,7 @@ async function init() {
   });
   await listen('popover:shown', (event) => {
     device.refreshPanel();
-    for (const cb of accentListeners) cb(event.payload.accent);
+    for (const cb of panelListeners) cb(event.payload);
   });
 
   const info = await invoke('init');
@@ -77,7 +78,8 @@ async function init() {
 const nx = {
   init,
   setHeight: (height) => invoke('set_height', { height }),
-  onAccent: (cb) => accentListeners.push(cb),
+  onPanelShown: (cb) => panelListeners.push(cb),
+  dismiss: () => invoke('dismiss_panel'),
   quit: () => invoke('quit'),
   openAuthor: () => invoke('open_author'),
   updateStatus: () => invoke('update_status'),
@@ -87,6 +89,8 @@ const nx = {
   popupMenu,
 
   onDeviceState: (cb) => device.on('change', cb),
+  watchDevices: (cb) => bridge.watchDevices(cb),
+  selectDevice: (address) => bridge.selectDevice(address),
   setNoiseMode: (mode) => device.setNoiseMode(mode),
   setAncStrength: (strength) => device.setAncStrength(strength),
   setBass: (change) => device.setBass(change),

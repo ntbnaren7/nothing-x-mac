@@ -2,6 +2,7 @@
 
 import { nx } from '../platform/nx.js';
 import { setupUpdates } from './updates.js';
+import { createDevicePicker } from './devices.js';
 
 const LOW_BATTERY = 20;
 // Created once the symbols arrive from the app shell.
@@ -12,7 +13,9 @@ let spatialAudio = null;
 let dualConnection = null;
 let controls = null;
 let equalizer = null;
+let devicePicker = null;
 let lastState = null;
+let switchingTo = null;
 
 // One switch at a time across mode buttons and intensity segments.
 const switchLock = window.createSwitchLock({
@@ -29,9 +32,17 @@ function applySymbols(symbols) {
 }
 
 function renderHeader(state) {
-  $('#panel').classList.toggle('disconnected', !state.connected);
-  $('#device-name').textContent = state.connected ? state.name : 'No device';
-  $('#device-status').textContent = state.connected ? 'Connected' : 'Not connected';
+  const connected = state.connected && !switchingTo;
+  const mac = document.documentElement.dataset.platform === 'macos';
+  $('#panel').classList.toggle('disconnected', !connected);
+  $('#panel').classList.toggle('switching', Boolean(switchingTo));
+  $('#device-name').textContent = switchingTo ?? (state.connected ? state.name : 'No device');
+  $('#device-status').textContent = switchingTo ? 'Connecting…' : state.connected ? 'Connected' : 'Not connected';
+  $('#empty-message').textContent = switchingTo
+    ? 'Opening the audio controls…' : 'Connect your Nothing or CMF audio device in Bluetooth Settings.';
+  const bass = mac && state.capabilities.model === 'CMF Buds Pro 2' ? 'Ultra Bass' : 'Bass Enhance';
+  $('#bass-title').textContent = bass;
+  $('#bass-toggle').setAttribute('aria-label', bass);
 }
 
 function renderBattery(battery, caps) {
@@ -75,6 +86,7 @@ function restoreNoiseControls() {
 
 function render(state) {
   lastState = state;
+  devicePicker?.render(state.address ?? null);
   renderHeader(state);
   renderBattery(state.battery, state.capabilities);
   const locked = state.capabilities.pro && state.flatEq !== false;
@@ -114,8 +126,12 @@ async function main() {
   const { accent, symbols, device, platform, appName, appVersion } = await nx.init();
   applyPlatform(platform, appName);
   renderAppVersion(appVersion);
-  document.documentElement.style.setProperty('--accent', accent);
-  nx.onAccent((c) => document.documentElement.style.setProperty('--accent', c));
+  if (platform !== 'macos') document.documentElement.style.setProperty('--accent', accent);
+  nx.onPanelShown(({ accent, notch_width }) => {
+    if (platform !== 'macos') document.documentElement.style.setProperty('--accent', accent);
+    $('#panel').classList.toggle('under-notch', Boolean(notch_width));
+    if (notch_width) $('#panel').style.setProperty('--notch-width', `${notch_width}px`);
+  });
   applySymbols(symbols);
 
   strengthControl = window.createStrengthControl({
@@ -129,13 +145,22 @@ async function main() {
     symbols,
     onChange: (change) => nx.setBass(change),
   });
-  const views = window.createViews({ mainId: 'view-main' });
+  const views = window.createViews({ mainId: 'view-main', onDismiss: platform === 'macos' ? nx.dismiss : null });
   quickSettings = window.createQuickSettings({ api: nx, views });
   spatialAudio = window.createSpatialAudioTile({ api: nx, views });
   dualConnection = window.createDualConnectionTile({ api: nx, symbols });
   controls = window.createControls({ api: nx, views, symbols });
   equalizer = window.createEqualizer({ api: nx, views, symbols });
 
+  if (platform === 'macos') {
+    devicePicker = createDevicePicker({
+      api: nx, views, symbol: symbols.headphones,
+      onChange: (name) => {
+        switchingTo = name;
+        if (lastState) renderHeader(lastState);
+      },
+    });
+  }
   render(device);
   nx.onDeviceState(render);
 

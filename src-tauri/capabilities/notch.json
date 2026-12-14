@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "notch",
+  "description": "The notch tab can open the audio panel.",
+  "windows": ["notch"],
+  "permissions": ["core:default"]
+}

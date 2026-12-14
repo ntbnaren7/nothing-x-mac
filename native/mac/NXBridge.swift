@@ -8,7 +8,9 @@
 //                 {"type":"data","hex":"55…"}
 //                 {"type":"disconnected"}
 //                 {"type":"log","message":"…"}
-// stdin commands: {"type":"write","hex":"55…"}
+//                 {"type":"devices","devices":[{"name":"…","address":"…"}],"selected":null}
+// stdin commands: {"type":"write","hex":"55…","address":"…"}
+//                 {"type":"select","address":"…"}
 //                 {"type":"quit"}   close the channel cleanly and exit
 // EOF on stdin, SIGTERM, SIGINT and SIGHUP also close cleanly.
 
@@ -50,8 +52,18 @@ func bytes(fromHex hex: String) -> [UInt8]? {
 }
 
 final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
+    private struct ClassicDevice {
+        let device: IOBluetoothDevice
+        let address: String
+        let name: String
+        let channel: BluetoothRFCOMMChannelID
+    }
+
     private var channel: IOBluetoothRFCOMMChannel?
-    private var device: IOBluetoothDevice?
+    private var classicAddress: String?
+    private var selected: String?
+    private var devices: [[String: String]] = []
+    private var lastSelected: String?
     private var sdpRequested = Set<String>()
     private var openFailures: [String: Int] = [:]
     private var linkResetDone = Set<String>()
@@ -67,66 +79,108 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
         }
     }
 
-    // Look for a connected paired device that offers the control service.
+    // Discover controls for devices already connected to macOS, even while one is active.
     private func scan() {
-        guard channel == nil, !shuttingDown else { return }
+        guard !shuttingDown else { return }
         let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []
+        let connected = paired.filter { $0.isConnected() }
         if ProcessInfo.processInfo.environment["NXM_DEBUG"] != nil {
-            let connected = paired.filter { $0.isConnected() }.count
-            let summary = "Bluetooth authorization \(CBManager.authorization.rawValue), paired \(paired.count), connected \(connected)"
+            let summary = "Bluetooth authorization \(CBManager.authorization.rawValue), paired \(paired.count), connected \(connected.count)"
             if summary != scanSummary {
                 log(summary)
                 scanSummary = summary
             }
         }
 
-        let connected = paired.filter { $0.isConnected() }
         let names = Set(connected.compactMap { $0.name })
-        // An established LE link is the control channel: only keep it alive.
-        // An LE attempt still in flight must not hold up the classic scan
-        // below, or ordinary earbuds would wait on it before reconnecting.
+        let addresses = Set(connected.compactMap { $0.addressString })
+        sdpRequested.formIntersection(addresses)
+        let classic = connected.compactMap(classicDevice)
+        let lowEnergy = pro.candidates(connectedNames: names)
+        let choices = classic.map { ["name": $0.name, "address": $0.address] }
+            + lowEnergy.filter { pro.isNamedPro($0) || pro.address == $0.identifier.uuidString }
+                .map { ["name": $0.name ?? "Nothing Headphone (1) Pro", "address": $0.identifier.uuidString] }
+        if let selected, !choices.contains(where: { $0["address"] == selected }) {
+            self.selected = nil
+        }
+        publish(choices)
+
+        if channel != nil { return }
+        let eligibleLowEnergy = selected.map { id in
+            lowEnergy.filter { $0.identifier.uuidString == id }
+        } ?? lowEnergy
         if pro.connected {
-            pro.scan(connectedNames: names)
+            pro.scan(connectedNames: names, candidates: eligibleLowEnergy)
             return
         }
-        for candidate in connected {
-            guard let record = candidate.getServiceRecord(for: serviceUUID) else {
-                // Service list not cached yet: ask once, pick it up on a later scan.
-                let address = candidate.addressString ?? ""
-                if !sdpRequested.contains(address) {
-                    sdpRequested.insert(address)
-                    let status = candidate.performSDPQuery(nil)
-                    if ProcessInfo.processInfo.environment["NXM_DEBUG"] != nil {
-                        log("Refreshing Bluetooth services (\(describe(status)))")
-                    }
-                }
-                continue
-            }
-
-            var channelID: BluetoothRFCOMMChannelID = 0
-            guard record.getRFCOMMChannelID(&channelID) == kIOReturnSuccess else { continue }
-
-            let address = candidate.addressString ?? ""
+        for candidate in classic where selected == nil || candidate.address == selected {
             var opened: IOBluetoothRFCOMMChannel?
-            let status = candidate.openRFCOMMChannelSync(&opened, withChannelID: channelID, delegate: self)
+            let status = candidate.device.openRFCOMMChannelSync(
+                &opened, withChannelID: candidate.channel, delegate: self)
             guard status == kIOReturnSuccess, let opened else {
-                handleOpenFailure(candidate, address: address, status: status)
+                handleOpenFailure(candidate.device, address: candidate.address, status: status)
                 continue
             }
 
-            openFailures[address] = 0
+            openFailures[candidate.address] = 0
             // This device uses the classic channel: drop any LE attempt in flight.
             pro.close()
             channel = opened
-            device = candidate
+            classicAddress = candidate.address
             emit([
                 "type": "connected",
-                "name": candidate.name ?? candidate.nameOrAddress ?? "Earbuds",
-                "address": candidate.addressString ?? "",
+                "name": candidate.name,
+                "address": candidate.address,
             ])
             return
         }
-        pro.scan(connectedNames: names)
+        pro.scan(connectedNames: names, candidates: eligibleLowEnergy)
+    }
+
+    private func classicDevice(_ device: IOBluetoothDevice) -> ClassicDevice? {
+        guard let address = device.addressString, !address.isEmpty else { return nil }
+        guard let record = device.getServiceRecord(for: serviceUUID) else {
+            if sdpRequested.insert(address).inserted {
+                let status = device.performSDPQuery(nil)
+                if ProcessInfo.processInfo.environment["NXM_DEBUG"] != nil {
+                    log("Refreshing Bluetooth services (\(describe(status)))")
+                }
+            }
+            return nil
+        }
+        var channel: BluetoothRFCOMMChannelID = 0
+        guard record.getRFCOMMChannelID(&channel) == kIOReturnSuccess else { return nil }
+        return ClassicDevice(device: device, address: address,
+                             name: device.name ?? device.nameOrAddress ?? "Earbuds", channel: channel)
+    }
+
+    private func publish(_ choices: [[String: String]], force: Bool = false) {
+        guard force || devices != choices || lastSelected != selected else { return }
+        devices = choices
+        lastSelected = selected
+        emit(["type": "devices", "devices": choices, "selected": selected as Any? ?? NSNull()])
+    }
+
+    func select(_ address: String) {
+        guard !shuttingDown, devices.contains(where: { $0["address"] == address }) else {
+            publish(devices, force: true)
+            return
+        }
+        selected = address
+        if classicAddress != address && pro.address != address {
+            closeClassic()
+            pro.close()
+        }
+        scan()
+    }
+
+    private func closeClassic() {
+        guard let channel else { return }
+        self.channel = nil
+        classicAddress = nil
+        channel.setDelegate(nil)
+        channel.close()
+        emit(["type": "disconnected"])
     }
 
     // Opening usually fails because the earbuds still hold a channel from an
@@ -143,7 +197,7 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
         if attempt == 1 {
             device.performSDPQuery(nil)
         }
-        if attempt == 3 && !linkResetDone.contains(address) {
+        if selected == nil && attempt == 3 && !linkResetDone.contains(address) {
             linkResetDone.insert(address)
             log("Resetting Bluetooth link to \(name) to clear a stale channel")
             device.closeConnection()
@@ -158,19 +212,15 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
         guard !shuttingDown else { return }
         shuttingDown = true
         pro.close()
-        if let channel {
-            self.channel = nil
-            channel.setDelegate(nil)
-            channel.close()
-        }
+        closeClassic()
         // Give the Bluetooth stack a moment to send the disconnect.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { exit(0) }
     }
 
-    func write(hex: String) {
+    func write(hex: String, address: String) {
         guard var data = bytes(fromHex: hex), !data.isEmpty else { return }
-        if pro.connected { pro.write(data); return }
-        guard let channel else { return }
+        if pro.address == address { pro.write(data); return }
+        guard classicAddress == address, let channel else { return }
         let status = data.withUnsafeMutableBytes { buffer in
             channel.writeSync(buffer.baseAddress, length: UInt16(buffer.count))
         }
@@ -182,6 +232,7 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
     func rfcommChannelData(_ rfcommChannel: IOBluetoothRFCOMMChannel!,
                            data dataPointer: UnsafeMutableRawPointer!,
                            length dataLength: Int) {
+        guard rfcommChannel === channel else { return }
         let buffer = UnsafeBufferPointer(start: dataPointer.assumingMemoryBound(to: UInt8.self),
                                          count: dataLength)
         emit(["type": "data", "hex": hexString(buffer)])
@@ -190,7 +241,7 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
     func rfcommChannelClosed(_ rfcommChannel: IOBluetoothRFCOMMChannel!) {
         guard rfcommChannel === channel else { return }
         channel = nil
-        device = nil
+        classicAddress = nil
         emit(["type": "disconnected"])
     }
 }
@@ -220,7 +271,13 @@ func consumeInput(_ chunk: Data) {
         pendingInput.removeSubrange(...newline)
         guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
         if json["type"] as? String == "quit" { bridge.shutdown(); return }
-        if json["type"] as? String == "write", let hex = json["hex"] as? String { bridge.write(hex: hex) }
+        if json["type"] as? String == "write", let hex = json["hex"] as? String,
+           let address = json["address"] as? String {
+            bridge.write(hex: hex, address: address)
+        }
+        if json["type"] as? String == "select", let address = json["address"] as? String {
+            bridge.select(address)
+        }
     }
 }
 

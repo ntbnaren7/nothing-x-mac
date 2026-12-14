@@ -19,7 +19,14 @@ use tauri::{
 use crate::{platform, tray};
 
 pub const LABEL: &str = "popover";
+#[cfg(target_os = "macos")]
+const WIDTH: f64 = 416.0;
+#[cfg(not(target_os = "macos"))]
 const WIDTH: f64 = 300.0;
+#[cfg(target_os = "macos")]
+const NOTCH_LABEL: &str = "notch";
+#[cfg(target_os = "macos")]
+const TAB_HEIGHT: f64 = 16.0;
 /// Height before the page reports its real one (matches the window config).
 const INITIAL_HEIGHT: f64 = 360.0;
 const MIN_HEIGHT: f64 = 100.0;
@@ -60,6 +67,7 @@ impl Default for PopoverState {
 #[derive(Clone, Serialize)]
 struct Shown {
     accent: String,
+    notch_width: Option<f64>,
 }
 
 fn popover_window(app: &AppHandle) -> Option<WebviewWindow> {
@@ -70,15 +78,51 @@ fn popover_window(app: &AppHandle) -> Option<WebviewWindow> {
 /// when missing it is looked up.
 pub fn show(app: &AppHandle, anchor: Option<Rect>) {
     let Some(window) = popover_window(app) else { return };
-    if let Some(rect) = anchor.or_else(|| tray::rect(app)) {
-        position(app, &window, &rect);
+    let notch_width = position_at_notch(app, &window);
+    if notch_width.is_none() {
+        if let Some(rect) = anchor.or_else(|| tray::rect(app)) {
+            position(app, &window, &rect);
+        }
     }
     // Follow the user into whichever Space they are in, full-screen included.
     platform::join_all_spaces(&window);
     let _ = window.show();
     let _ = window.set_focus();
     // The page refreshes the battery and picks up a changed accent colour.
-    let _ = app.emit_to(LABEL, "popover:shown", Shown { accent: platform::accent_color() });
+    let _ = app.emit_to(
+        LABEL,
+        "popover:shown",
+        Shown { accent: platform::accent_color(), notch_width },
+    );
+}
+
+#[cfg(target_os = "macos")]
+fn position_at_notch(app: &AppHandle, window: &WebviewWindow) -> Option<f64> {
+    if let Some(tab) = app.get_webview_window(NOTCH_LABEL) {
+        let _ = tab.hide();
+    }
+    let notch = platform::Notch::find()?;
+    notch.place(window, WIDTH);
+    app.state::<PopoverState>().opens_upward.store(false, Ordering::SeqCst);
+    Some(notch.width)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn position_at_notch(_app: &AppHandle, _window: &WebviewWindow) -> Option<f64> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+pub fn show_notch_tab(app: &AppHandle) {
+    let Some(tab) = app.get_webview_window(NOTCH_LABEL) else { return };
+    let Some(notch) = platform::Notch::find() else {
+        let _ = tab.hide();
+        return;
+    };
+    platform::join_all_spaces(&tab);
+    let _ = tab.set_size(LogicalSize::new(notch.width, TAB_HEIGHT));
+    notch.place(&tab, notch.width);
+    let _ = tab.show();
 }
 
 pub fn hide(app: &AppHandle) {
@@ -88,6 +132,8 @@ pub fn hide(app: &AppHandle) {
     }
     let _ = window.hide();
     *app.state::<PopoverState>().last_hidden.lock().unwrap() = Some(Instant::now());
+    #[cfg(target_os = "macos")]
+    show_notch_tab(app);
 }
 
 pub fn toggle(app: &AppHandle, anchor: Rect) {
@@ -107,10 +153,21 @@ pub fn toggle(app: &AppHandle, anchor: Rect) {
 }
 
 pub fn set_height(app: &AppHandle, window: &WebviewWindow, height: f64) {
+    if !height.is_finite() {
+        return;
+    }
     let height = height.clamp(MIN_HEIGHT, MAX_HEIGHT).ceil();
     let state = app.state::<PopoverState>();
     *state.height.lock().unwrap() = height;
     let _ = window.set_size(LogicalSize::new(WIDTH, height));
+
+    #[cfg(target_os = "macos")]
+    if window.is_visible().unwrap_or(false) {
+        if let Some(notch) = platform::Notch::find() {
+            notch.place(window, WIDTH);
+            return;
+        }
+    }
 
     // Growing downward would push an upward-opening popover into the taskbar.
     if state.opens_upward.load(Ordering::SeqCst) {

@@ -3,16 +3,61 @@
 use std::{collections::BTreeMap, sync::OnceLock};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
+use objc2::MainThreadMarker;
 use objc2_app_kit::{
     NSBitmapImageFileType, NSBitmapImageRep, NSColor, NSColorSpace, NSFontWeightRegular, NSImage,
-    NSImageSymbolConfiguration, NSWindow, NSWindowCollectionBehavior,
+    NSImageSymbolConfiguration, NSScreen, NSWindow, NSWindowCollectionBehavior,
 };
-use objc2_foundation::{NSDictionary, NSString};
+use objc2_foundation::{NSDictionary, NSPoint, NSString};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
 pub const NAME: &str = "macos";
 /// Label of the start-at-login item in the tray menu.
 pub const LOGIN_ITEM_LABEL: &str = "Open at Login";
+
+pub struct Notch {
+    center: f64,
+    bottom: f64,
+    pub width: f64,
+}
+
+impl Notch {
+    /// AppKit reports the two usable areas beside the camera housing in screen points.
+    pub fn find() -> Option<Self> {
+        let main = MainThreadMarker::new()?;
+        NSScreen::screens(main).iter().find_map(|screen| {
+            let inset = screen.safeAreaInsets().top;
+            if inset <= 0.0 {
+                return None;
+            }
+            let left = screen.auxiliaryTopLeftArea();
+            let right = screen.auxiliaryTopRightArea();
+            let left_edge = left.origin.x + left.size.width;
+            let right_edge = right.origin.x;
+            let width = right_edge - left_edge;
+            if left.size.width <= 0.0 || right.size.width <= 0.0 || width <= 0.0 {
+                return None;
+            }
+            let frame = screen.frame();
+            Some(Self {
+                center: left_edge + width / 2.0,
+                bottom: frame.origin.y + frame.size.height - inset,
+                width,
+            })
+        })
+    }
+
+    pub fn place(&self, window: &tauri::WebviewWindow, width: f64) {
+        if let Ok(ptr) = window.ns_window() {
+            if ptr.is_null() {
+                return;
+            }
+            // Both coordinates are in the same global AppKit space as NSScreen.
+            let native: &NSWindow = unsafe { &*ptr.cast() };
+            native.setFrameTopLeftPoint(NSPoint::new(self.center - width / 2.0, self.bottom));
+        }
+    }
+}
 
 /// SF Symbols used by the panel, keyed by the names the UI uses (data-sym="…").
 /// Loaded from macOS so they match the system exactly.

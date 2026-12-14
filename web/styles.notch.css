@@ -1,0 +1,265 @@
+/* The launcher sits directly below the camera housing. Only its button accepts clicks. */
+.notch-tab { margin: 0; overflow: hidden; background: transparent; }
+.notch-tab button {
+  width: 100%;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 10px 10px;
+  background: #080808;
+  cursor: pointer;
+}
+.notch-tab button span {
+  width: 24px;
+  height: 6px;
+  background: radial-gradient(circle, #c8c8c3 1px, transparent 1.5px) 0 50% / 8px 6px repeat-x;
+}
+.notch-tab button:hover span,
+.notch-tab button:focus-visible span {
+  background-image: radial-gradient(circle, #ff8050 1px, transparent 1.5px);
+}
+
+:root[data-platform="macos"] {
+  --accent: #bd522f;
+  --surface: #151515;
+  --surface-raised: #202020;
+  --text: #f6f4ef;
+  --text-secondary: #aaa9a3;
+  --separator: #383836;
+  --hover: #343433;
+  --chip: #292928;
+  --batt-outline: #747471;
+  --batt-low: #ff8050;
+  --segment-on: #41413e;
+  --segment-on-shadow: none;
+  --control-accent: #ff8050;
+  --label-font: ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: dark;
+}
+
+[data-platform="macos"] .panel {
+  position: relative;
+  max-height: 720px;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 14px 16px 10px;
+  border: 1px solid #393936;
+  border-radius: 25px;
+  background: linear-gradient(170deg, #1b1b1a 0%, var(--surface) 62%);
+}
+[data-platform="macos"] .panel.under-notch {
+  padding-top: 25px;
+  border-radius: 19px 19px 26px 26px;
+}
+[data-platform="macos"] .panel.under-notch::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--notch-width, 160px);
+  height: 11px;
+  transform: translateX(-50%);
+  border-radius: 0 0 12px 12px;
+  background: #080808;
+  pointer-events: none;
+}
+[data-platform="macos"] :is(button, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--control-accent);
+  outline-offset: 2px;
+}
+
+[data-platform="macos"] .header { gap: 12px; padding: 0 2px 15px; align-items: end; }
+[data-platform="macos"] .device-badge { display: none; }
+[data-platform="macos"] .header .title {
+  overflow: hidden;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -.045em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-platform="macos"] .header .subtitle {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 5px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+[data-platform="macos"] .header .subtitle::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--control-accent);
+}
+[data-platform="macos"] .panel.disconnected .subtitle::before { background: #696964; }
+[data-platform="macos"] .panel.switching .subtitle::before { background: var(--control-accent); }
+[data-platform="macos"] .header-actions { gap: 5px; align-self: end; }
+[data-platform="macos"] .header-actions .icon-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid #43433f;
+  border-radius: 50%;
+  color: var(--text);
+}
+[data-platform="macos"] .icon-btn:hover { background: var(--hover); }
+.my-devices-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0 1px;
+  border: 0;
+  background: none;
+  color: var(--control-accent);
+  font: 600 10px/1.3 var(--label-font);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.my-devices-link::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  transform: rotate(45deg);
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+}
+[data-platform="macos"] .empty {
+  margin: 0 0 10px;
+  padding: 15px 13px;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+
+[data-platform="macos"] .battery { gap: 6px; padding: 0; }
+[data-platform="macos"] .bud {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 11px 7px 9px;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: var(--surface-raised);
+}
+[data-platform="macos"] .bud.clickable:hover { background: var(--hover); }
+[data-platform="macos"] .bud-icon { width: 28px; height: 28px; margin-bottom: 5px; }
+[data-platform="macos"] .bud-label {
+  color: var(--text-secondary);
+  font: 9px/1.2 var(--label-font);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+[data-platform="macos"] .bud-level {
+  gap: 7px;
+  margin-top: 4px;
+  font: 600 16px/1.2 var(--label-font);
+  color: var(--text);
+}
+[data-platform="macos"] .bud.low .bud-level { color: var(--batt-low); }
+[data-platform="macos"] .bud.unavailable .bud-level { color: var(--text-secondary); }
+[data-platform="macos"] .battery + hr,
+[data-platform="macos"] #bass-separator { display: none; }
+
+[data-platform="macos"] #noise-section,
+[data-platform="macos"] #bass-section {
+  margin-top: 8px;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: var(--surface-raised);
+}
+[data-platform="macos"] .section-title {
+  margin: 0;
+  padding: 10px 11px 5px;
+  color: var(--text-secondary);
+  font: 10px/1.2 var(--label-font);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+[data-platform="macos"] .options { gap: 4px; padding: 3px 7px 7px; }
+[data-platform="macos"] .option {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #2b2b29;
+}
+[data-platform="macos"] .option:hover { background: var(--hover); }
+[data-platform="macos"] .option[aria-checked="true"] {
+  border-color: #ff80506b;
+  background: #392820;
+  color: #ffac84;
+}
+[data-platform="macos"] .option[aria-checked="true"] .option-icon {
+  background: var(--control-accent);
+  color: #211309;
+}
+[data-platform="macos"] .strength { padding-bottom: 7px; }
+[data-platform="macos"] .strength .section-title { padding-top: 3px; }
+[data-platform="macos"] .segment[aria-checked="true"] { color: #ffac84; }
+[data-platform="macos"] .bass-row { margin: 4px 11px 10px; }
+[data-platform="macos"] .bass-track { background: #343431; }
+[data-platform="macos"] :is(.bass-fill, .bass-toggle[aria-checked="true"]) {
+  background: #b44c26;
+}
+.gesture-shortcut {
+  width: 100%;
+  min-height: 32px;
+  margin-top: 8px;
+  padding: 5px 11px;
+  border: 1px solid var(--separator);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gesture-shortcut:hover { background: var(--hover); }
+.gesture-shortcut::after { content: "›"; float: right; color: var(--text-secondary); }
+[data-platform="macos"] footer { padding-top: 6px; }
+[data-platform="macos"] .made-by { color: var(--text-secondary); }
+
+[data-platform="macos"] .qs-header { padding: 0 0 10px; }
+[data-platform="macos"] .qs-header .title { font-size: 20px; letter-spacing: -.035em; }
+[data-platform="macos"] :is(.qs-tile, .eq-tile, .bud-card, .group, .segmented) { border-color: var(--separator); }
+[data-platform="macos"] .qs-tile { background: var(--surface-raised); }
+[data-platform="macos"] .qs-tile:hover { background: var(--hover); }
+.bud-picker:has([data-side="case"]:not([hidden])) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.device-list {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.device-option {
+  display: grid;
+  grid-template-columns: 21px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 47px;
+  padding: 8px 11px;
+  border: 1px solid var(--separator);
+  border-radius: 11px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.device-option:hover { background: var(--hover); }
+.device-option[aria-current="true"] { border-color: #ff80507a; }
+.device-option[aria-current="true"] .device-option-status { color: #ffac84; }
+.device-option-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.device-option-status, .devices-feedback { color: var(--text-secondary); font-size: 11px; }
+.devices-feedback { margin: 7px 2px 9px; }

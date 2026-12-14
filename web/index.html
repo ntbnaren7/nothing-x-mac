@@ -5,6 +5,7 @@
     <title>Nothing X Mac</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="styles.windows.css" />
+    <link rel="stylesheet" href="styles.notch.css" />
   </head>
   <body>
     <div id="panel" class="panel">
@@ -13,6 +14,7 @@
       <header class="header">
         <span class="device-badge"><i class="logo" aria-hidden="true"></i></span>
         <div class="header-text">
+          <button type="button" id="my-devices" class="my-devices-link" hidden>My devices</button>
           <div class="title" id="device-name">No device</div>
           <div class="subtitle" id="device-status">Not connected</div>
         </div>
@@ -69,7 +71,7 @@
         <div class="options" role="radiogroup" id="noise-options">
           <button class="row option" role="radio" data-mode="anc">
             <span class="option-icon"><i class="sym" data-sym="anc"></i></span>
-            <span class="row-label">Noise Cancellation</span>
+            <span class="row-label">Noise cancellation</span>
           </button>
           <button class="row option" role="radio" data-mode="transparency">
             <span class="option-icon"><i class="sym" data-sym="transparency"></i></span>
@@ -89,8 +91,8 @@
 
       <hr id="bass-separator" hidden />
 
-      <section class="section" id="bass-section" aria-label="Bass Enhance" hidden>
-        <div class="section-title">Bass Enhance</div>
+      <section class="section" id="bass-section" aria-labelledby="bass-title" hidden>
+        <div class="section-title" id="bass-title">Bass Enhance</div>
         <div class="bass-row">
           <button class="bass-toggle" id="bass-toggle" role="switch" aria-checked="false" aria-label="Bass Enhance">
             <i class="sym" data-sym="bassToggle"></i>
@@ -102,6 +104,9 @@
           </div>
         </div>
       </section>
+      <button type="button" class="gesture-shortcut" id="gesture-shortcut" hidden>
+        Earbud controls
+      </button>
       </div>
 
       <footer>
@@ -114,6 +119,17 @@
           title="Open the update on GitHub" hidden></button>
       </footer>
       </div>
+
+      <section class="view" id="view-devices" aria-labelledby="devices-title" hidden>
+        <header class="qs-header">
+          <button type="button" class="icon-btn" id="devices-back" aria-label="Back">
+            <i class="sym" data-sym="back" aria-hidden="true"></i>
+          </button>
+          <div class="title" id="devices-title">My devices</div>
+        </header>
+        <ul class="device-list" id="devices-list"></ul>
+        <p class="devices-feedback" id="devices-feedback" role="status"></p>
+      </section>
 
       <!-- Quick Settings view, opened from the gear -->
       <div class="view" id="view-settings" hidden>
@@ -194,7 +210,7 @@
           <div class="title">Controls</div>
         </header>
 
-        <div class="bud-picker" role="radiogroup" aria-label="Earbud">
+        <div class="bud-picker" role="radiogroup" aria-label="Device controls">
           <button class="bud-card" data-side="left" role="radio">
             <i class="sym bud-card-icon" data-sym="budLeft"></i>
             <span>Left</span>
@@ -202,6 +218,10 @@
           <button class="bud-card" data-side="right" role="radio">
             <i class="sym bud-card-icon" data-sym="budRight"></i>
             <span>Right</span>
+          </button>
+          <button class="bud-card" data-side="case" role="radio" hidden>
+            <i class="sym bud-card-icon" data-sym="case" aria-hidden="true"></i>
+            <span>Smart Dial</span>
           </button>
         </div>
 
