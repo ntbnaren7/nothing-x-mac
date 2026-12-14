@@ -1,3 +1,5 @@
+import { devicePortrait } from './device-art.js';
+
 export function createDevicePicker({ api, views, symbol, onChange }) {
   const trigger = document.getElementById('my-devices');
   const list = document.getElementById('devices-list');
@@ -21,10 +23,19 @@ export function createDevicePicker({ api, views, symbol, onChange }) {
       button.dataset.address = address;
       if (address === active) button.setAttribute('aria-current', 'true');
 
-      const icon = document.createElement('i');
-      icon.className = 'sym';
+      const portrait = devicePortrait(name);
+      const icon = document.createElement(portrait ? 'img' : 'i');
       icon.setAttribute('aria-hidden', 'true');
-      if (symbol) icon.style.setProperty('--sym', `url("${symbol}")`);
+      if (portrait) {
+        icon.className = 'device-option-art';
+        icon.alt = '';
+        icon.loading = 'lazy';
+        icon.decoding = 'async';
+        icon.src = portrait;
+      } else {
+        icon.className = 'sym';
+        if (symbol) icon.style.setProperty('--sym', `url("${symbol}")`);
+      }
       const label = document.createElement('span');
       label.className = 'device-option-name';
       label.textContent = name;

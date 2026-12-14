@@ -3,6 +3,8 @@
 import { nx } from '../platform/nx.js';
 import { setupUpdates } from './updates.js';
 import { createDevicePicker } from './devices.js';
+import { createIsland } from './island.js';
+import { devicePortrait } from './device-art.js';
 
 const LOW_BATTERY = 20;
 // Created once the symbols arrive from the app shell.
@@ -14,6 +16,7 @@ let dualConnection = null;
 let controls = null;
 let equalizer = null;
 let devicePicker = null;
+let island = null;
 let lastState = null;
 let switchingTo = null;
 
@@ -34,12 +37,25 @@ function applySymbols(symbols) {
 function renderHeader(state) {
   const connected = state.connected && !switchingTo;
   const mac = document.documentElement.dataset.platform === 'macos';
-  $('#panel').classList.toggle('disconnected', !connected);
-  $('#panel').classList.toggle('switching', Boolean(switchingTo));
-  $('#device-name').textContent = switchingTo ?? (state.connected ? state.name : 'No device');
+  const panel = $('#panel');
+  const portrait = $('#device-portrait');
+  const art = mac && connected ? devicePortrait(state.name, state.capabilities.model) : null;
+  panel.classList.toggle('has-portrait', Boolean(art));
+  portrait.hidden = !art;
+  if (art && $('#island-shell').dataset.mode !== 'compact' && portrait.src !== art) {
+    portrait.src = art;
+  } else if (!art && portrait.hasAttribute('src')) {
+    portrait.removeAttribute('src');
+  }
+  panel.classList.toggle('disconnected', !connected);
+  panel.classList.toggle('switching', Boolean(switchingTo));
+  $('#device-name').textContent = switchingTo ?? (state.connected ? state.name : mac ? 'Connect your earbuds' : 'No device');
   $('#device-status').textContent = switchingTo ? 'Connecting…' : state.connected ? 'Connected' : 'Not connected';
   $('#empty-message').textContent = switchingTo
-    ? 'Opening the audio controls…' : 'Connect your Nothing or CMF audio device in Bluetooth Settings.';
+    ? 'Opening the audio controls…'
+    : mac ? 'Pair or reconnect your Nothing or CMF earbuds to get started.'
+      : 'Connect your Nothing or CMF audio device in Bluetooth Settings.';
+  $('#open-bluetooth').hidden = !mac || connected || Boolean(switchingTo);
   const bass = mac && state.capabilities.model === 'CMF Buds Pro 2' ? 'Ultra Bass' : 'Bass Enhance';
   $('#bass-title').textContent = bass;
   $('#bass-toggle').setAttribute('aria-label', bass);
@@ -86,6 +102,7 @@ function restoreNoiseControls() {
 
 function render(state) {
   lastState = state;
+  island?.render(state);
   devicePicker?.render(state.address ?? null);
   renderHeader(state);
   renderBattery(state.battery, state.capabilities);
@@ -123,14 +140,12 @@ function applyPlatform(platform, appName) {
 }
 
 async function main() {
-  const { accent, symbols, device, platform, appName, appVersion } = await nx.init();
+  const { accent, symbols, device, platform, appName, appVersion, island: initialIsland } = await nx.init();
   applyPlatform(platform, appName);
   renderAppVersion(appVersion);
   if (platform !== 'macos') document.documentElement.style.setProperty('--accent', accent);
-  nx.onPanelShown(({ accent, notch_width }) => {
+  nx.onPanelShown(({ accent }) => {
     if (platform !== 'macos') document.documentElement.style.setProperty('--accent', accent);
-    $('#panel').classList.toggle('under-notch', Boolean(notch_width));
-    if (notch_width) $('#panel').style.setProperty('--notch-width', `${notch_width}px`);
   });
   applySymbols(symbols);
 
@@ -153,6 +168,11 @@ async function main() {
   equalizer = window.createEqualizer({ api: nx, views, symbols });
 
   if (platform === 'macos') {
+    island = createIsland({ api: nx, views, initial: initialIsland ?? null });
+    nx.onIsland(() => {
+      if (lastState) renderHeader(lastState);
+    });
+    $('#open-bluetooth').addEventListener('click', () => nx.openBluetoothSettings());
     devicePicker = createDevicePicker({
       api: nx, views, symbol: symbols.headphones,
       onChange: (name) => {
@@ -175,9 +195,26 @@ async function main() {
   $('#quit').addEventListener('click', () => nx.quit());
   setupUpdates(nx);
 
-  // Keep the window sized to the content as states change.
+  // A glance stops after the listening modes. The full panel can keep growing
+  // for settings and other pages without reshaping the compact island.
   const panel = $('#panel');
-  new ResizeObserver(() => nx.setHeight(panel.getBoundingClientRect().height)).observe(panel);
+  const noise = $('#noise-section');
+  let lastHeight;
+  let lastPreview;
+  const sizePanel = new ResizeObserver(() => {
+    const bounds = panel.getBoundingClientRect();
+    const glance = noise.getClientRects().length ? noise : $('.empty');
+    const height = Math.ceil(bounds.height);
+    const preview = glance.getClientRects().length
+      ? Math.min(height, Math.ceil(glance.getBoundingClientRect().bottom - bounds.top + 21))
+      : height;
+    if (height === lastHeight && preview === lastPreview) return;
+    lastHeight = height;
+    lastPreview = preview;
+    nx.setHeight(height, preview);
+  });
+  sizePanel.observe(panel);
+  sizePanel.observe(noise);
 }
 
 main();

@@ -46,6 +46,7 @@ window.createViews = function createViews({ mainId, onDismiss }) {
       go(document.getElementById(id), 'forward');
     },
     back: () => go(main, 'back'),
+    reset: () => go(main, 'back', { animated: false }),
     isOpen: (id) => current.id === id,
     onBack: (fn) => backListeners.push(fn),
   };

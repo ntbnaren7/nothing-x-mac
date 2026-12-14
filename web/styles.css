@@ -115,6 +115,7 @@ hr {
   font-size: 12px;
   color: var(--text-secondary);
 }
+.empty p { margin: 0; }
 .panel:not(.disconnected) .empty,
 .panel.disconnected .connected-only { display: none; }
 .panel.disconnected .device-badge { background: var(--chip); color: var(--text-secondary); }

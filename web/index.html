@@ -8,13 +8,23 @@
     <link rel="stylesheet" href="styles.notch.css" />
   </head>
   <body>
-    <div id="panel" class="panel">
+    <div id="island-shell">
+      <button type="button" id="island-trigger" class="island-top" aria-controls="panel" aria-expanded="false" aria-label="Open Nothing X" hidden>
+        <span class="island-wing island-wing-left" aria-hidden="true">
+          <i class="sym" data-sym="headphones"></i>
+          <span class="island-indicator"></span>
+        </span>
+        <span class="island-wing island-wing-right" aria-hidden="true">
+          <span id="island-battery">—</span>
+        </span>
+      </button>
+    <div id="panel" class="panel disconnected">
       <!-- Main view: battery, noise control, bass -->
       <div class="view" id="view-main">
       <header class="header">
         <span class="device-badge"><i class="logo" aria-hidden="true"></i></span>
+        <button type="button" id="my-devices" class="my-devices-link" hidden>My devices</button>
         <div class="header-text">
-          <button type="button" id="my-devices" class="my-devices-link" hidden>My devices</button>
           <div class="title" id="device-name">No device</div>
           <div class="subtitle" id="device-status">Not connected</div>
         </div>
@@ -29,11 +39,13 @@
             <i class="sym" data-sym="power"></i>
           </button>
         </div>
+        <img id="device-portrait" class="device-portrait" width="156" height="104" alt="" decoding="async" hidden />
       </header>
 
-      <p class="empty" id="empty-message">
-        Connect your Nothing or CMF audio device in Bluetooth settings.
-      </p>
+      <div class="empty">
+        <p id="empty-message">Connect your Nothing or CMF audio device in Bluetooth settings.</p>
+        <button type="button" class="bluetooth-action" id="open-bluetooth" hidden>Open Bluetooth Settings</button>
+      </div>
 
       <div class="connected-only">
       <section class="battery" aria-label="Battery">
@@ -296,6 +308,7 @@
           </div>
         </div>
       </div>
+    </div>
     </div>
 
     <script src="ui/views.js"></script>

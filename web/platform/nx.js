@@ -18,6 +18,8 @@ const MENU_CHOICE_GRACE_MS = 150;
 const bridge = new BluetoothBridge({ invoke, listen });
 const device = new NothingDevice(bridge);
 const panelListeners = [];
+const islandListeners = [];
+let islandState;
 
 // ---- tray tooltip -----------------------------------------------------------
 
@@ -68,20 +70,27 @@ async function init() {
     device.refreshPanel();
     for (const cb of panelListeners) cb(event.payload);
   });
+  await listen('island:state', ({ payload }) => {
+    islandState = payload;
+    for (const cb of islandListeners) cb(payload);
+  });
 
   const info = await invoke('init');
   appName = info.appName;
   await device.start();
-  return { ...info, device: device.getState() };
+  return { ...info, island: islandState === undefined ? info.island : islandState, device: device.getState() };
 }
 
 const nx = {
   init,
-  setHeight: (height) => invoke('set_height', { height }),
+  setHeight: (height, preview) => invoke('set_height', { height, preview }),
   onPanelShown: (cb) => panelListeners.push(cb),
+  onIsland: (cb) => islandListeners.push(cb),
+  setIslandMode: (mode) => invoke('set_island_mode', { mode }),
   dismiss: () => invoke('dismiss_panel'),
   quit: () => invoke('quit'),
   openAuthor: () => invoke('open_author'),
+  openBluetoothSettings: () => invoke('open_bluetooth_settings'),
   updateStatus: () => invoke('update_status'),
   onUpdateStatus: (callback) => listen('updates:status', ({ payload }) => callback(payload)),
   checkForUpdates: () => invoke('check_for_updates'),

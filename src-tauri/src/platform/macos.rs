@@ -5,20 +5,25 @@ use std::{collections::BTreeMap, sync::OnceLock};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
-    NSBitmapImageFileType, NSBitmapImageRep, NSColor, NSColorSpace, NSFontWeightRegular, NSImage,
-    NSImageSymbolConfiguration, NSScreen, NSWindow, NSWindowCollectionBehavior,
+    NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSColor, NSColorSpace,
+    NSFloatingWindowLevel, NSFontWeightRegular, NSImage, NSImageSymbolConfiguration, NSScreen,
+    NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior, NSWorkspace,
 };
-use objc2_foundation::{NSDictionary, NSPoint, NSString};
+use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
 pub const NAME: &str = "macos";
 /// Label of the start-at-login item in the tray menu.
 pub const LOGIN_ITEM_LABEL: &str = "Open at Login";
 
+#[derive(Clone, Copy, PartialEq)]
 pub struct Notch {
     center: f64,
-    bottom: f64,
+    top: f64,
     pub width: f64,
+    pub height: f64,
+    pub screen_height: f64,
+    pub frame_interval: f64,
 }
 
 impl Notch {
@@ -41,22 +46,64 @@ impl Notch {
             let frame = screen.frame();
             Some(Self {
                 center: left_edge + width / 2.0,
-                bottom: frame.origin.y + frame.size.height - inset,
+                top: frame.origin.y + frame.size.height,
                 width,
+                height: inset,
+                screen_height: frame.size.height,
+                frame_interval: 1.0 / (screen.maximumFramesPerSecond().clamp(30, 120) as f64),
             })
         })
     }
 
-    pub fn place(&self, window: &tauri::WebviewWindow, width: f64) {
-        if let Ok(ptr) = window.ns_window() {
-            if ptr.is_null() {
-                return;
-            }
-            // Both coordinates are in the same global AppKit space as NSScreen.
-            let native: &NSWindow = unsafe { &*ptr.cast() };
-            native.setFrameTopLeftPoint(NSPoint::new(self.center - width / 2.0, self.bottom));
+    pub fn resize(&self, window: &tauri::WebviewWindow, width: f64, height: f64) {
+        let Some(native) = native_window(window) else { return };
+        let frame = NSRect::new(
+            NSPoint::new(self.center - width / 2.0, self.top - height),
+            NSSize::new(width, height),
+        );
+        if native.frame() != frame {
+            native.setFrame_display(frame, true);
         }
     }
+}
+
+pub fn prepare_island_window(window: &tauri::WebviewWindow) {
+    if let Some(native) = native_window(window) {
+        // This level lets the window meet the top edge behind the camera housing.
+        native.setLevel(NSStatusWindowLevel);
+        native.setHasShadow(false);
+    }
+}
+
+pub fn reduce_motion() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+pub fn order_island_front(window: &tauri::WebviewWindow) {
+    if let Some(native) = native_window(window) {
+        native.orderFrontRegardless();
+    }
+}
+
+pub fn restore_floating_window(window: &tauri::WebviewWindow) {
+    if let Some(native) = native_window(window) {
+        native.setLevel(NSFloatingWindowLevel);
+        native.setHasShadow(true);
+    }
+}
+
+pub fn release_island_focus(window: &tauri::WebviewWindow) {
+    if native_window(window).is_some_and(|native| native.isKeyWindow()) {
+        if let Some(main) = MainThreadMarker::new() {
+            NSApplication::sharedApplication(main).deactivate();
+        }
+    }
+}
+
+fn native_window(window: &tauri::WebviewWindow) -> Option<&NSWindow> {
+    MainThreadMarker::new()?;
+    // The Tauri webview owns the window for the duration of this borrow.
+    unsafe { window.ns_window().ok()?.cast::<NSWindow>().as_ref() }
 }
 
 /// SF Symbols used by the panel, keyed by the names the UI uses (data-sym="…").

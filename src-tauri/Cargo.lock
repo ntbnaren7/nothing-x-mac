@@ -2287,6 +2287,7 @@ name = "nothing-x-mac"
 version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",

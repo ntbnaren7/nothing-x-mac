@@ -24,6 +24,7 @@ let serviceUUIDBytes: [UInt8] = [
     0x84, 0x3A, 0x34, 0x48, 0x7C, 0xF1, 0x33, 0xEB,
 ]
 let scanInterval: TimeInterval = 3
+let idleScanInterval: TimeInterval = 12
 
 func emit(_ object: [String: Any]) {
     guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }
@@ -69,19 +70,49 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
     private var linkResetDone = Set<String>()
     private var shuttingDown = false
     private var scanSummary = ""
+    private var scanTimer: Timer?
+    private var connectObserver: IOBluetoothUserNotification?
+    private var lastConnect = -idleScanInterval
     private let pro = ProBluetooth()
     private let serviceUUID = IOBluetoothSDPUUID(bytes: serviceUUIDBytes, length: serviceUUIDBytes.count)
 
     func start() {
-        scan()
-        Timer.scheduledTimer(withTimeInterval: scanInterval, repeats: true) { [weak self] _ in
-            self?.scan()
+        connectObserver = IOBluetoothDevice.register(
+            forConnectNotifications: self, selector: #selector(deviceConnected(_:device:)))
+        scanAndSchedule()
+    }
+
+    @objc private func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            // Give macOS time to register the connection and publish its services.
+            self.lastConnect = ProcessInfo.processInfo.systemUptime
+            self.scheduleScan(after: 0.5)
         }
     }
 
-    // Discover controls for devices already connected to macOS, even while one is active.
-    private func scan() {
+    private func scheduleScan(after delay: TimeInterval) {
         guard !shuttingDown else { return }
+        scanTimer?.invalidate()
+        let timer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            self?.scanAndSchedule()
+        }
+        timer.tolerance = delay * 0.15
+        scanTimer = timer
+    }
+
+    private func scanAndSchedule() {
+        let stable = scan()
+        let secondsSinceConnect = ProcessInfo.processInfo.systemUptime - lastConnect
+        // Keep the quick retry during discovery and for GATT. A stable classic
+        // connection or an empty device list can rely on connection notifications.
+        let mayIdle = stable && connectObserver != nil && secondsSinceConnect >= idleScanInterval
+        scheduleScan(after: mayIdle ? idleScanInterval : scanInterval)
+    }
+
+    // Discover controls for devices already connected to macOS, even while one is active.
+    private func scan() -> Bool {
+        guard !shuttingDown else { return false }
         let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []
         let connected = paired.filter { $0.isConnected() }
         if ProcessInfo.processInfo.environment["NXM_DEBUG"] != nil {
@@ -105,13 +136,13 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
         }
         publish(choices)
 
-        if channel != nil { return }
+        if channel != nil { return choices.count == 1 }
         let eligibleLowEnergy = selected.map { id in
             lowEnergy.filter { $0.identifier.uuidString == id }
         } ?? lowEnergy
         if pro.connected {
             pro.scan(connectedNames: names, candidates: eligibleLowEnergy)
-            return
+            return false
         }
         for candidate in classic where selected == nil || candidate.address == selected {
             var opened: IOBluetoothRFCOMMChannel?
@@ -132,9 +163,10 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
                 "name": candidate.name,
                 "address": candidate.address,
             ])
-            return
+            return choices.count == 1
         }
         pro.scan(connectedNames: names, candidates: eligibleLowEnergy)
+        return connected.isEmpty && CBManager.authorization == .allowedAlways
     }
 
     private func classicDevice(_ device: IOBluetoothDevice) -> ClassicDevice? {
@@ -171,7 +203,7 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
             closeClassic()
             pro.close()
         }
-        scan()
+        scanAndSchedule()
     }
 
     private func closeClassic() {
@@ -211,6 +243,8 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
     func shutdown() {
         guard !shuttingDown else { return }
         shuttingDown = true
+        scanTimer?.invalidate()
+        connectObserver?.unregister()
         pro.close()
         closeClassic()
         // Give the Bluetooth stack a moment to send the disconnect.
@@ -243,6 +277,7 @@ final class Bridge: NSObject, IOBluetoothRFCOMMChannelDelegate {
         channel = nil
         classicAddress = nil
         emit(["type": "disconnected"])
+        scheduleScan(after: scanInterval)
     }
 }
 
