@@ -8,8 +8,8 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{watch, Mutex};
 
 const LATEST_RELEASE: &str =
-    "https://api.github.com/repos/yashraut362/nothing-x-mac/releases/latest";
-const RELEASE_TAG: &str = "https://github.com/yashraut362/nothing-x-mac/releases/tag/";
+    "https://api.github.com/repos/ntbnaren7/nothing-x-mac/releases/latest";
+const RELEASE_TAG: &str = "https://github.com/ntbnaren7/nothing-x-mac/releases/tag/";
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
 
