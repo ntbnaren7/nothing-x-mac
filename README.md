@@ -31,10 +31,60 @@ Mac UI and offered it back in
 
 How it works, with measurements: [docs/macos-notch-island.md](docs/macos-notch-island.md).
 
-## Run it
+## Install
 
-This fork has no downloads, so build it yourself. You need macOS 13+,
-[Rust](https://rustup.rs), Node.js and Xcode's command line tools.
+Pair your earbuds in Bluetooth settings first, then paste one line. **Run the
+same line again to update.**
+
+**Mac** (macOS 13+), in Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ntbnaren7/nothing-x-mac/main/install.sh | sh
+```
+
+**Windows** (10 or 11), in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/ntbnaren7/nothing-x-mac/main/install.ps1 | iex
+```
+
+The redesign is Mac only for now. Windows gets the original look.
+
+<details>
+<summary>Check for updates, or uninstall</summary>
+
+Mac:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ntbnaren7/nothing-x-mac/main/install.sh | sh -s -- --check
+curl -fsSL https://raw.githubusercontent.com/ntbnaren7/nothing-x-mac/main/install.sh | sh -s -- --uninstall
+```
+
+Windows:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ntbnaren7/nothing-x-mac/main/install.ps1))) -Check
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ntbnaren7/nothing-x-mac/main/install.ps1))) -Uninstall
+```
+
+</details>
+
+Good to know:
+
+- It replaces the original Nothing X app if you have it. They share a name.
+- The app isn't notarized by Apple or code-signed for Windows. The scripts check
+  each download against the checksum published with the release.
+- macOS asks for Bluetooth access again after each update.
+- Prefer a normal download? Get it from
+  [Releases](https://github.com/ntbnaren7/nothing-x-mac/releases/latest).
+
+I've only tested the Mac app on a MacBook Air M4 with CMF Buds Pro 2. Supported
+devices and troubleshooting are in the
+[original project](https://github.com/yashraut362/nothing-x-mac).
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs), Node.js and Xcode's command line tools.
 
 ```bash
 git clone https://github.com/ntbnaren7/nothing-x-mac.git
@@ -44,13 +94,7 @@ npm install
 npm run install-app   # builds and copies it to /Applications
 ```
 
-Use `npm start` while developing. I've only tested it on a MacBook Air M4 with
-CMF Buds Pro 2.
-
-For ready-made downloads, Windows, supported devices and troubleshooting, see the
-[original project](https://github.com/yashraut362/nothing-x-mac). Its releases
-don't include this redesign unless the PR is merged, and "Check for updates" in
-the app points there too.
+Use `npm start` while developing.
 
 ## Build on it
 
