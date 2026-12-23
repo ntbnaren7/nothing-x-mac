@@ -102,6 +102,14 @@ window.createControls = function createControls({ api, views, symbols }) {
     button.append(text, spinner, chevrons);
     button.addEventListener('click', () => openMenu(slot, button));
 
+    const glyph = symbols[`gesture_${slot.key}`];
+    if (glyph) {
+      const icon = document.createElement('i');
+      icon.className = 'sym gesture-glyph';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.style.setProperty('--sym', `url("${glyph}")`);
+      row.append(icon);
+    }
     row.append(name, button);
     return row;
   }

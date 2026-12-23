@@ -5,6 +5,7 @@ import { setupUpdates } from './updates.js';
 import { createDevicePicker } from './devices.js';
 import { createIsland } from './island.js';
 import { devicePortrait } from './device-art.js';
+import { iconsFor } from './nothing-icons.js';
 
 const LOW_BATTERY = 20;
 // Created once the symbols arrive from the app shell.
@@ -19,6 +20,7 @@ let devicePicker = null;
 let island = null;
 let lastState = null;
 let switchingTo = null;
+let symbols = {};
 
 // One switch at a time across mode buttons and intensity segments.
 const switchLock = window.createSwitchLock({
@@ -67,6 +69,8 @@ function renderBattery(battery, caps) {
   stereo.querySelector('.sym').hidden = neckband;
   stereo.querySelector('.neckband-icon').toggleAttribute('hidden', !neckband);
   stereo.querySelector('.bud-label').textContent = neckband ? 'Neckband' : 'Headphones';
+  const caseIcon = caps.gestures?.caseSlots.length ? symbols.caseDial : symbols.case;
+  if (caseIcon) $('.bud[data-part="case"] .bud-icon').style.setProperty('--sym', `url("${caseIcon}")`);
   const single = Boolean(battery.stereo) || (caps.ring === 'headphone' && !battery.left && !battery.right && !battery.case);
   for (const part of ['stereo', 'left', 'right', 'case']) {
     const el = $(`.bud[data-part="${part}"]`);
@@ -147,14 +151,19 @@ function applyPlatform(platform, appName) {
 }
 
 async function main() {
-  const { accent, symbols, device, platform, appName, appVersion, island: initialIsland } = await nx.init();
+  const { accent, symbols: systemSymbols, device, platform, appName, appVersion, island: initialIsland } = await nx.init();
   applyPlatform(platform, appName);
   renderAppVersion(appVersion);
   if (platform !== 'macos') document.documentElement.style.setProperty('--accent', accent);
   nx.onPanelShown(({ accent }) => {
     if (platform !== 'macos') document.documentElement.style.setProperty('--accent', accent);
   });
+  symbols = iconsFor(platform, systemSymbols);
   applySymbols(symbols);
+  if (platform === 'macos') {
+    document.documentElement.style.setProperty('--chevron', `url("${symbols.chevron}")`);
+    document.documentElement.style.setProperty('--menu-chevron', `url("${symbols.menuChevron}")`);
+  }
 
   strengthControl = window.createStrengthControl({
     symbols,

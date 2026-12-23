@@ -109,6 +109,18 @@ stateDiagram-v2
 - The earbud controls shortcut moved into the toolbar on macOS. The author
   credit moved to Quick Settings.
 
+### Icons
+
+- The macOS panel uses icons redrawn after Nothing's phone app: solid, dotted
+  and slashed arcs for the noise modes, dot patterns for gestures, dotted
+  chevrons, and red level ticks for bass.
+- They're original SVG paths in `web/ui/nothing-icons.js`, not files taken from
+  the app. The module overrides SF Symbols by key, so anything it doesn't draw
+  (Low Latency, equalizer presets, the buds) still uses the system symbol.
+- Models with a Smart Dial show a square case with a dial. Others keep the
+  generic case.
+- Windows keeps its Fluent icons.
+
 ### Smaller additions
 
 - Device art for **CMF Buds Pro 2** and **Nothing Ear (a)**.
@@ -128,6 +140,7 @@ stateDiagram-v2
 | Commands | `src-tauri/src/commands.rs` | `set_island_mode`, `set_island_hit`, `bridge_devices`, `bridge_select_device`, `open_bluetooth_settings` |
 | Popover | `src-tauri/src/popover.rs` | Stores both glance and full heights; hands off to the island on notched Macs |
 | Shape and motion | `web/ui/island.js`, `web/ui/spring.js` | Spring-driven shape, shared-element morph, click model |
+| Icons | `web/ui/nothing-icons.js` | macOS icon set, layered over the system symbols |
 | Styles | `web/styles.notch.css` | Everything visual for the island and the no-notch panel |
 | Devices | `web/ui/devices.js`, `web/platform/bluetooth-bridge.js` | Device list and selection |
 | Helper | `native/mac/NXBridge.swift`, `ProBluetooth.swift` | Device list, address-bound writes, scan scheduling, clean exit |

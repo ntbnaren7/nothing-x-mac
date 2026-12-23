@@ -285,12 +285,11 @@
 [data-platform="macos"] #my-devices:hover { color: var(--text); }
 [data-platform="macos"] #my-devices::after {
   content: "";
-  width: 4.5px;
-  height: 4.5px;
-  margin-top: 1px;
-  rotate: 45deg;
-  border: solid currentColor;
-  border-width: 1.4px 1.4px 0 0;
+  width: 6px;
+  height: 10px;
+  background: currentColor;
+  -webkit-mask: var(--chevron) center / contain no-repeat;
+  mask: var(--chevron) center / contain no-repeat;
 }
 [data-platform="macos"] .header-actions {
   grid-area: toolbar;
@@ -318,7 +317,7 @@
   background: var(--fill-2);
   color: var(--text);
 }
-[data-platform="macos"] .header-actions :is(.icon-btn, .gesture-shortcut) .sym { width: 14px; height: 14px; }
+[data-platform="macos"] .header-actions :is(.icon-btn, .gesture-shortcut) .sym { width: 16px; height: 16px; }
 [data-platform="macos"] .header-actions .gesture-shortcut[hidden] { display: none; }
 [data-platform="macos"] .gesture-label {
   position: absolute;
@@ -526,7 +525,7 @@
   height: 36px;
   min-height: 0;
   margin: 0;
-  padding: 0 4px;
+  padding: 0 1px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -547,7 +546,7 @@
   background: none;
   color: inherit;
 }
-[data-platform="macos"] .option .option-icon .sym { width: 14px; height: 14px; }
+[data-platform="macos"] .option .option-icon .sym { width: 15px; height: 15px; }
 [data-platform="macos"] .section.busy .option:not([aria-checked="true"]) { opacity: .45; }
 
 /* Intensity: a smaller capsule under the modes. */
@@ -595,12 +594,13 @@
 }
 [data-platform="macos"] .bass-fill {
   border-radius: 999px;
-  background: var(--text);
+  background: var(--fill-3);
   transition: width 520ms var(--spring);
 }
 [data-platform="macos"] .bass-slot { color: var(--text-tertiary); }
-[data-platform="macos"] .bass-slot.in { color: #000; }
-[data-platform="macos"] .bass-off .bass-fill { background: var(--fill-3); }
+/* Ticks of one size, as on the phone; bass-control.js sizes its icons inline. */
+[data-platform="macos"] .bass-slot .sym { width: 4px !important; height: 14px !important; }
+[data-platform="macos"] .bass-slot.in { color: var(--signal); }
 [data-platform="macos"] .bass-off .bass-slot.in { color: var(--text-secondary); }
 
 /* ---- Pages: settings, equalizer, controls, devices ---- */
@@ -623,7 +623,7 @@
   color: var(--text);
 }
 [data-platform="macos"] .qs-header .icon-btn:hover { background: var(--fill-2); }
-[data-platform="macos"] .qs-header .sym { width: 8px; height: 13px; }
+[data-platform="macos"] .qs-header .sym { width: 13px; height: 13px; }
 [data-platform="macos"] .qs-header .title {
   font-size: 15px;
   font-weight: 600;
@@ -691,6 +691,8 @@
 [data-platform="macos"] .group-title { padding: 16px 4px 8px; font-size: 12px; }
 [data-platform="macos"] .group { margin: 0; border-radius: 14px; background: var(--fill); }
 [data-platform="macos"] .group-row { min-height: 40px; padding: 0 12px; font-size: 12.5px; }
+[data-platform="macos"] .gesture-glyph { flex: none; width: 15px; height: 15px; margin-right: 10px; }
+[data-platform="macos"] .popup-button .sym { width: 6px; height: 10px; }
 [data-platform="macos"] .group-footer { margin: 8px 4px 2px; }
 [data-platform="macos"] .popup-button { border-radius: 8px; }
 [data-platform="macos"] .checkbox { background: var(--fill-3); box-shadow: none; }
@@ -711,6 +713,28 @@
   color: var(--text);
   font: inherit;
 }
+[data-platform="macos"] .eq-library { gap: 8px; }
+[data-platform="macos"] .eq-library > label { padding: 0 2px; color: var(--text-secondary); font-weight: 600; }
+[data-platform="macos"] .eq-library-row { gap: 8px; }
+[data-platform="macos"] #eq-saved-select {
+  height: 40px;
+  padding: 0 36px 0 14px;
+  border-radius: 14px;
+  background: var(--fill) var(--menu-chevron) right 14px center / 10px 6px no-repeat;
+  text-overflow: ellipsis;
+  -webkit-appearance: none;
+  appearance: none;
+}
+[data-platform="macos"] #eq-saved-select:disabled { color: var(--text-secondary); opacity: 1; }
+[data-platform="macos"] #eq-saved-menu {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 14px;
+  background: var(--fill);
+}
+[data-platform="macos"] #eq-saved-menu:disabled { color: var(--text-tertiary); }
+[data-platform="macos"] #eq-saved-status:empty { display: none; }
 
 .device-list {
   display: grid;
