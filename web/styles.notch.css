@@ -609,6 +609,21 @@
 @keyframes island-page {
   from { opacity: 0; filter: blur(8px); scale: .97; }
 }
+/* Going back, the main view itself only fades. A filter or scale on it would
+   become the containing block of the toolbar, which is positioned against the
+   panel, and shift the buttons until the animation ends. Its rows blur instead. */
+[data-platform="macos"] #view-main.enter-back { animation-name: island-fade; }
+[data-platform="macos"] #view-main.enter-back :is(.header-text, .battery, .empty, #noise-section, #bass-section, footer) {
+  animation: island-unblur 380ms var(--smooth);
+}
+@keyframes island-fade { from { opacity: 0; } }
+@keyframes island-unblur { from { filter: blur(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-platform="macos"] .view:is(.enter-forward, .enter-back),
+  [data-platform="macos"] #view-main.enter-back :is(.header-text, .battery, .empty, #noise-section, #bass-section, footer) {
+    animation: none;
+  }
+}
 [data-platform="macos"] .qs-header {
   gap: 10px;
   padding: 2px 0 14px;
