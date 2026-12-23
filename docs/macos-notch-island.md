@@ -9,9 +9,9 @@ it was built and measured, and what's still open.
 
 ## TL;DR
 
-- On a Mac with a notch, the menu bar popover is gone. The app now lives in the
-  notch as one black shape that springs open into a **glance**, then into the
-  **full** panel.
+- On a Mac with a notch, the app can now live in the notch as one black shape
+  that springs open into a **glance**, then into the **full** panel. The first
+  launch asks whether to use it or stay in the menu bar.
 - When nothing is happening, the app does no work. That holds even while the
   pointer moves across the top of the screen. CPU at rest measured 0.01%.
 - Macs without a notch keep a tray-anchored panel. Windows behaves as before.
@@ -56,6 +56,24 @@ popover, see the [existing demo](media/demo.gif).
 
 - The full panel. It stays open until you click outside it, press Esc, switch
   apps or click the notch again.
+- Losing focus while the pointer is on the island doesn't close it. Over a
+  full-screen app, macOS brings that app forward to reveal its menu bar when the
+  pointer nears the top edge, which is where the island's toolbar sits.
+
+## Island or menu bar
+
+| First launch | Menu bar | Quick Settings |
+|---|---|---|
+| ![First-launch question](media/notch-island/welcome.png) | ![Panel under the menu bar](media/notch-island/menubar.png) | ![Quick Settings with the choice](media/notch-island/settings.png) |
+
+- The first launch on a notched Mac asks where the app should live. It waits for
+  the Bluetooth prompt to be answered first, because the island would cover it.
+- **Island** is everything described here. **Menu bar** leaves the notch alone
+  and opens the same panel under the menu bar icon.
+- Esc or a click elsewhere puts the question off until the island next opens.
+- The choice is saved in the app's data folder and can be changed in Quick
+  Settings, which opens even with no earbuds connected.
+- Macs without a notch never see either.
 
 ## Interaction model
 
@@ -69,7 +87,7 @@ stateDiagram-v2
     Compact --> Glance: click notch
     Glance --> Full: click
     Glance --> Compact: pointer leaves (160 ms)
-    Full --> Compact: click notch · Esc · click outside · app loses focus
+    Full --> Compact: click notch · Esc · click outside · focus lost with pointer away
     Compact --> Full: menu bar icon
 ```
 
@@ -137,9 +155,10 @@ stateDiagram-v2
 |---|---|---|
 | Window and idle logic | `src-tauri/src/island.rs` | Island modes, window sizing, hit rect, event monitors, display changes |
 | AppKit glue | `src-tauri/src/platform/macos.rs` | Notch geometry and the hover sensor panel |
-| Commands | `src-tauri/src/commands.rs` | `set_island_mode`, `set_island_hit`, `bridge_devices`, `bridge_select_device`, `open_bluetooth_settings` |
+| Commands | `src-tauri/src/commands.rs` | `set_island_mode`, `set_island_hit`, `placement`, `set_placement`, `bridge_devices`, `bridge_select_device`, `open_bluetooth_settings` |
 | Popover | `src-tauri/src/popover.rs` | Stores both glance and full heights; hands off to the island on notched Macs |
 | Shape and motion | `web/ui/island.js`, `web/ui/spring.js` | Spring-driven shape, shared-element morph, click model |
+| Island or menu bar | `web/ui/placement.js` | First-launch question and the Quick Settings row |
 | Icons | `web/ui/nothing-icons.js` | macOS icon set, layered over the system symbols |
 | Styles | `web/styles.notch.css` | Everything visual for the island and the no-notch panel |
 | Devices | `web/ui/devices.js`, `web/platform/bluetooth-bridge.js` | Device list and selection |
@@ -251,9 +270,16 @@ rediscover them.
   `ignoresMouseEvents`, `acceptsMouseMovedEvents = false` nor parking the
   tracking area changes this. The only reliable fix is to make the window
   smaller.
+- **The sensor has its own window level, one below the island.** On a shared
+  level macOS could reorder the two, and a sensor on top swallowed every click.
+  If a click still lands on it, it opens the glance.
 - **The sensor sits below the island window.** It sees the pointer enter, but
   once the island is open the island window covers it, so it can't see the
   pointer leave. That's why event monitors take over while the island is open.
+- **No filter or transform on the main view.** The toolbar is positioned against
+  the panel. A `filter` or `scale` on `#view-main` makes that view its
+  containing block instead, which shifted the buttons for the length of the back
+  animation. The view only fades; its rows carry the blur.
 - **Bluetooth permission is tied to the code signature.** Releases are signed
   ad hoc, so every new build has a different signature and macOS asks for
   Bluetooth access again. Relaunching the same build doesn't ask. See

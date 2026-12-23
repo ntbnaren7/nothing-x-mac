@@ -89,6 +89,9 @@ const nx = {
   setIslandMode: (mode) => invoke('set_island_mode', { mode }),
   setIslandHit: (width, height) => invoke('set_island_hit', { width, height }),
   onIslandHover: (cb) => listen('island:hover', ({ payload }) => cb(payload)),
+  // { value: 'island' | 'menubar', asked }, or null on a Mac without a notch.
+  placement: () => invoke('placement'),
+  setPlacement: (placement) => invoke('set_placement', { placement }),
   dismiss: () => invoke('dismiss_panel'),
   quit: () => invoke('quit'),
   openAuthor: () => invoke('open_author'),

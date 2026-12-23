@@ -209,6 +209,15 @@
           </div>
         </div>
 
+        <!-- Notched Macs: where the app lives (ui/placement.js) -->
+        <div class="qs-placement" id="qs-placement" hidden>
+          <span id="qs-placement-label">Show Nothing X in</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="qs-placement-label">
+            <button type="button" class="segment no-icon" role="radio" data-value="island">Island</button>
+            <button type="button" class="segment no-icon" role="radio" data-value="menubar">Menu bar</button>
+          </div>
+        </div>
+
         <div class="qs-footer">
           <span>Firmware</span>
           <span id="qs-firmware">—</span>
@@ -220,6 +229,34 @@
         </div>
         <p class="qs-update-status" id="qs-update-status" role="status" hidden></p>
       </div>
+
+      <!-- First launch on a notched Mac: where the app should live -->
+      <section class="view" id="view-welcome" aria-labelledby="welcome-title" hidden>
+        <h1 class="welcome-title" id="welcome-title">Where should Nothing X live?</h1>
+        <p class="welcome-note">You can change this later in Quick Settings.</p>
+        <div class="welcome-choices">
+          <button type="button" class="welcome-choice" data-value="island">
+            <svg viewBox="0 0 160 84" aria-hidden="true">
+              <path class="welcome-screen" d="M8 84V16a10 10 0 0 1 10-10h124a10 10 0 0 1 10 10v68" />
+              <path class="welcome-panel" d="M44 6h72v24a12 12 0 0 1-12 12H56a12 12 0 0 1-12-12z" />
+              <g class="welcome-dots"><circle cx="60" cy="25" r="4" /><circle cx="72" cy="25" r="4" /></g>
+              <circle class="welcome-signal" cx="100" cy="25" r="4" />
+            </svg>
+            <span class="welcome-name">Island</span>
+            <span class="welcome-text">Around the notch. Click it to open.</span>
+          </button>
+          <button type="button" class="welcome-choice" data-value="menubar">
+            <svg viewBox="0 0 160 84" aria-hidden="true">
+              <path class="welcome-screen" d="M8 84V16a10 10 0 0 1 10-10h124a10 10 0 0 1 10 10v68M8 20h144" />
+              <circle class="welcome-signal" cx="116" cy="13" r="3" />
+              <rect class="welcome-panel" x="84" y="26" width="60" height="42" rx="9" />
+              <g class="welcome-dots"><circle cx="97" cy="39" r="4" /><circle cx="109" cy="39" r="4" /></g>
+            </svg>
+            <span class="welcome-name">Menu bar</span>
+            <span class="welcome-text">Under its icon. The notch stays clear.</span>
+          </button>
+        </div>
+      </section>
 
       <!-- Controls view (gestures), opened by clicking the left or right bud in the battery row -->
       <div class="view" id="view-controls" hidden>

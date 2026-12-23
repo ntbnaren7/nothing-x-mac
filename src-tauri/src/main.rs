@@ -56,6 +56,8 @@ fn main() {
             commands::set_height,
             commands::set_island_mode,
             commands::set_island_hit,
+            commands::placement,
+            commands::set_placement,
             commands::dismiss_panel,
             commands::set_tooltip,
             commands::open_author,

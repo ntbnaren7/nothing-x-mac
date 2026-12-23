@@ -328,7 +328,7 @@
   white-space: nowrap;
 }
 [data-platform="macos"] .header-actions .icon-btn:disabled,
-[data-platform="macos"] .disconnected .header-actions :is(#equalizer, #settings, .gesture-shortcut) {
+[data-platform="macos"] .disconnected .header-actions :is(#equalizer, .gesture-shortcut) {
   display: none;
 }
 
@@ -573,6 +573,53 @@
   color: var(--text);
   box-shadow: none;
 }
+
+/* Island or menu bar: a row in Quick Settings, a question on first launch. */
+.qs-placement {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0;
+  padding: 10px 10px 10px 16px;
+  border-radius: 18px;
+  background: var(--fill);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+[data-platform="macos"] .qs-placement .segmented { width: 190px; background: #000; }
+/* Without earbuds, Quick Settings keeps only the app's own settings. */
+[data-platform="macos"] .disconnected #view-settings :is(.qs-tiles, .qs-list, .dual, .qs-find, .qs-footer:not(.qs-app)) { display: none; }
+
+.welcome-title {
+  margin: 8px 0 0;
+  font: 600 17px/1.2 -apple-system, system-ui, sans-serif;
+  letter-spacing: -.022em;
+  text-align: center;
+}
+.welcome-note { margin: 5px 0 16px; color: var(--text-secondary); font-size: 12px; text-align: center; }
+.welcome-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.welcome-choice {
+  display: grid;
+  justify-items: center;
+  padding: 16px 12px 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  cursor: default;
+  transition: background-color 200ms ease, scale 400ms var(--spring);
+}
+.welcome-choice:hover { background: var(--fill-2); }
+.welcome-choice:active { scale: .97; }
+.welcome-choice svg { width: 100%; max-width: 152px; }
+.welcome-screen { fill: none; stroke: var(--text-tertiary); stroke-width: 1.5; }
+.welcome-panel { fill: #000; stroke: var(--text); stroke-width: 1.5; }
+.welcome-dots { fill: var(--text); }
+.welcome-signal { fill: var(--signal); }
+.welcome-name { margin-top: 12px; font-size: 13px; font-weight: 600; }
+.welcome-text { margin-top: 3px; color: var(--text-secondary); font-size: 11.5px; line-height: 1.35; text-wrap: balance; }
 
 /* Bass: Control Center style round toggle plus a stepped capsule slider. */
 [data-platform="macos"] .bass-row { gap: 8px; margin: 0; }

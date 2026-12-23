@@ -63,6 +63,37 @@ pub fn set_island_mode(app: AppHandle, mode: String) {
     let _ = (app, mode);
 }
 
+/// Where the app lives and whether the user has said so, or null without a notch.
+#[tauri::command]
+pub async fn placement(app: AppHandle) -> Option<Value> {
+    #[cfg(target_os = "macos")]
+    {
+        let (send, receive) = std::sync::mpsc::channel();
+        let handle = app.clone();
+        // AppKit only describes the screens on the main thread.
+        app.run_on_main_thread(move || { let _ = send.send(crate::island::placement(&handle)); }).ok()?;
+        receive.recv().ok()?
+    }
+    #[cfg(not(target_os = "macos"))]
+    { let _ = app; None }
+}
+
+#[tauri::command]
+pub fn set_placement(app: AppHandle, placement: String) {
+    #[cfg(target_os = "macos")]
+    {
+        let in_menu_bar = match placement.as_str() {
+            "island" => false,
+            "menubar" => true,
+            _ => return,
+        };
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || crate::island::set_placement(&handle, in_menu_bar));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, placement);
+}
+
 /// The size the island is settling to, so only that shape takes the mouse.
 #[tauri::command]
 pub fn set_island_hit(app: AppHandle, width: f64, height: f64) {

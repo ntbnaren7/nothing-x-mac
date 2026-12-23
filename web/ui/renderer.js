@@ -5,6 +5,7 @@ import { setupUpdates } from './updates.js';
 import { createDevicePicker } from './devices.js';
 import { createIsland } from './island.js';
 import { devicePortrait } from './device-art.js';
+import { createPlacement } from './placement.js';
 import { iconsFor } from './nothing-icons.js';
 
 const LOW_BATTERY = 20;
@@ -188,6 +189,7 @@ async function main() {
     nx.onIsland(() => {
       if (lastState) renderHeader(lastState);
     });
+    createPlacement({ api: nx, views }).start(initialIsland ?? null);
     $('#open-bluetooth').addEventListener('click', () => nx.openBluetoothSettings());
     devicePicker = createDevicePicker({
       api: nx, views, symbol: symbols.headphones,

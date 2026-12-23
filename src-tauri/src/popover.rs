@@ -210,8 +210,14 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     }
     if let WindowEvent::Focused(false) = event {
         let app = window.app_handle();
+        // Moving between the island and the menu bar hides and shows the window
+        // at once, so this can arrive when it already has focus again.
         #[cfg(target_os = "macos")]
-        if crate::island::mode(app) == Some(crate::island::Mode::Preview) {
+        if window.is_focused().unwrap_or(false) {
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if crate::island::keeps_open_without_focus(app) {
             return;
         }
         if app.state::<PopoverState>().popup_menu_open.load(Ordering::SeqCst) {

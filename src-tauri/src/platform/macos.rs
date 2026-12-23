@@ -75,10 +75,12 @@ impl Notch {
 
 struct SensorIvars {
     on_change: Box<dyn Fn(bool)>,
+    on_click: Box<dyn Fn()>,
 }
 
 define_class!(
-    // A transparent view that only reports the pointer entering and leaving it.
+    // A transparent view that only reports the pointer entering, leaving and
+    // clicking it.
     #[unsafe(super(NSView, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "NXMIslandSensorView"]
@@ -95,6 +97,16 @@ define_class!(
         fn mouse_exited(&self, _event: &NSEvent) {
             (self.ivars().on_change)(false);
         }
+
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, _event: &NSEvent) {
+            (self.ivars().on_click)();
+        }
+
+        #[unsafe(method(acceptsFirstMouse:))]
+        fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
+            true
+        }
     }
 );
 
@@ -107,7 +119,7 @@ pub struct HoverSensor {
 }
 
 impl HoverSensor {
-    pub fn new(on_change: impl Fn(bool) + 'static) -> Option<Self> {
+    pub fn new(on_change: impl Fn(bool) + 'static, on_click: impl Fn() + 'static) -> Option<Self> {
         let main = MainThreadMarker::new()?;
         let rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1.0, 1.0));
         // A non-activating panel, so a click that lands on it never brings the
@@ -134,7 +146,10 @@ impl HoverSensor {
                 | NSWindowCollectionBehavior::IgnoresCycle,
         );
 
-        let view = SensorView::alloc(main).set_ivars(SensorIvars { on_change: Box::new(on_change) });
+        let view = SensorView::alloc(main).set_ivars(SensorIvars {
+            on_change: Box::new(on_change),
+            on_click: Box::new(on_click),
+        });
         let view: Retained<SensorView> = unsafe { msg_send![super(view), initWithFrame: rect] };
         let options = NSTrackingAreaOptions::MouseEnteredAndExited
             | NSTrackingAreaOptions::ActiveAlways
@@ -171,6 +186,16 @@ impl HoverSensor {
     }
 }
 
+/// Whether the user has answered the system's Bluetooth prompt. Asking this
+/// never raises the prompt.
+pub fn bluetooth_decided() -> bool {
+    #[link(name = "CoreBluetooth", kind = "framework")]
+    extern "C" {}
+    const NOT_DETERMINED: isize = 0;
+    let status: isize = unsafe { msg_send![objc2::class!(CBManager), authorization] };
+    status != NOT_DETERMINED
+}
+
 /// Passes clicks and hovers to whatever is beneath the window.
 pub fn set_click_through(window: &tauri::WebviewWindow, through: bool) {
     if let Some(native) = native_window(window) {
@@ -183,7 +208,9 @@ pub fn set_click_through(window: &tauri::WebviewWindow, through: bool) {
 pub fn prepare_island_window(window: &tauri::WebviewWindow) {
     if let Some(native) = native_window(window) {
         // This level lets the window meet the top edge behind the camera housing.
-        native.setLevel(NSStatusWindowLevel);
+        // It is one above the hover sensor's: within a level macOS can reorder
+        // the two, and a sensor on top would swallow every click.
+        native.setLevel(NSStatusWindowLevel + 1);
         native.setHasShadow(false);
     }
 }

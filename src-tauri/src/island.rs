@@ -23,15 +23,19 @@
 //! other apps and a local one while it is over this window.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::fs;
+use std::path::PathBuf;
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSApplicationDidChangeScreenParametersNotification, NSEvent, NSEventMask};
+use objc2_app_kit::{
+    NSApplicationDidChangeScreenParametersNotification, NSEvent, NSEventMask, NSEventType,
+};
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSOperationQueue};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
@@ -46,6 +50,15 @@ const SIDE_PADDING: f64 = 36.0;
 const BOTTOM_PADDING: f64 = 64.0;
 const SCREEN_BOTTOM_MARGIN: f64 = 24.0;
 const MAX_PANEL_HEIGHT: f64 = 640.0;
+/// Holds where the user chose to keep the app; missing until they are asked.
+const PLACEMENT_FILE: &str = "placement";
+const IN_ISLAND: &str = "island";
+const IN_MENU_BAR: &str = "menubar";
+/// The first-launch question waits for the page, then for the Bluetooth prompt,
+/// which the island would otherwise cover, but not forever.
+const ASK_DELAY: Duration = Duration::from_millis(1000);
+const ASK_POLL: Duration = Duration::from_millis(500);
+const ASK_POLLS: u32 = 240;
 /// Lets the pointer reach the compact island from just below the notch.
 const HOVER_SLOP: f64 = 4.0;
 /// Outlasts the collapse spring, so the window never shrinks under it.
@@ -91,6 +104,9 @@ thread_local! {
 pub struct State {
     layout: Mutex<Layout>,
     hit: Mutex<Hit>,
+    in_menu_bar: AtomicBool,
+    /// Whether the user has chosen where the app lives.
+    asked: AtomicBool,
 }
 
 #[derive(Serialize, Clone)]
@@ -119,7 +135,12 @@ impl Layout {
 }
 
 pub fn start(app: &AppHandle) {
+    let saved = placement_file(app).and_then(|path| fs::read_to_string(path).ok());
+    let state = app.state::<State>();
+    state.asked.store(saved.is_some(), Ordering::Relaxed);
+    state.in_menu_bar.store(saved.is_some_and(|value| value.trim() == IN_MENU_BAR), Ordering::Relaxed);
     let handle = app.clone();
+    let clicked = app.clone();
     SENSOR.with(|sensor| {
         sensor.get_or_init(|| HoverSensor::new(move |entered| {
             if entered {
@@ -127,9 +148,15 @@ pub fn start(app: &AppHandle) {
                 set_monitors(&handle, true);
             }
             track_pointer(&handle);
+        }, move || {
+            // Clicked before the island above could take the mouse.
+            if mode(&clicked) == Some(Mode::Compact) {
+                set_mode(&clicked, Mode::Preview);
+            }
         }));
     });
     refresh_displays(app);
+    ask_on_first_launch(app);
 
     let handle = app.clone();
     let changed = RcBlock::new(move |_: NonNull<NSNotification>| refresh_displays(&handle));
@@ -141,6 +168,57 @@ pub fn start(app: &AppHandle) {
             Some(&NSOperationQueue::mainQueue()),
             &changed,
         );
+    }
+}
+
+fn placement_file(app: &AppHandle) -> Option<PathBuf> {
+    Some(app.path().app_data_dir().ok()?.join(PLACEMENT_FILE))
+}
+
+/// Opens the island once so the page can ask where the app should live.
+fn ask_on_first_launch(app: &AppHandle) {
+    if app.state::<State>().asked.load(Ordering::Relaxed) || mode(app).is_none() { return; }
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(ASK_DELAY);
+        for _ in 0..ASK_POLLS {
+            if platform::bluetooth_decided() { break; }
+            std::thread::sleep(ASK_POLL);
+        }
+        let app = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            if !app.state::<State>().asked.load(Ordering::Relaxed) {
+                set_mode(&app, Mode::Expanded);
+            }
+        });
+    });
+}
+
+/// Where the app lives and whether the user chose it, or `None` when there is
+/// no notch to choose.
+pub fn placement(app: &AppHandle) -> Option<serde_json::Value> {
+    Notch::find()?;
+    let state = app.state::<State>();
+    let value = if state.in_menu_bar.load(Ordering::Relaxed) { IN_MENU_BAR } else { IN_ISLAND };
+    Some(serde_json::json!({ "value": value, "asked": state.asked.load(Ordering::Relaxed) }))
+}
+
+/// Remembers where the app lives. If that changed, moves it and opens it there
+/// so the user sees where it went.
+pub fn set_placement(app: &AppHandle, in_menu_bar: bool) {
+    let state = app.state::<State>();
+    state.asked.store(true, Ordering::Relaxed);
+    let moved = state.in_menu_bar.swap(in_menu_bar, Ordering::Relaxed) != in_menu_bar;
+    if let Some(file) = placement_file(app) {
+        let value = if in_menu_bar { IN_MENU_BAR } else { IN_ISLAND };
+        let saved = file.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::write(&file, value));
+        if let Err(err) = saved {
+            eprintln!("[island] could not save where the app lives: {err}");
+        }
+    }
+    if moved {
+        refresh_displays(app);
+        popover::show(app, None);
     }
 }
 
@@ -202,14 +280,24 @@ fn set_monitors(app: &AppHandle, on: bool) {
         match (on, monitors.is_some()) {
             (true, false) => {
                 let mask = NSEventMask::MouseMoved | NSEventMask::LeftMouseDragged;
+                let presses = NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown;
                 let handle = app.clone();
-                let elsewhere = RcBlock::new(move |_: NonNull<NSEvent>| track_pointer(&handle));
+                let elsewhere = RcBlock::new(move |event: NonNull<NSEvent>| {
+                    // Tracking can remove this monitor, so keep our own handle.
+                    let app = handle.clone();
+                    // Valid for the duration of the callback.
+                    let kind = unsafe { event.as_ref() }.r#type();
+                    track_pointer(&app);
+                    if matches!(kind, NSEventType::LeftMouseDown | NSEventType::RightMouseDown) {
+                        clicked_elsewhere(&app);
+                    }
+                });
                 let handle = app.clone();
                 let here = RcBlock::new(move |event: NonNull<NSEvent>| {
                     track_pointer(&handle);
                     event.as_ptr()
                 });
-                let global = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &elsewhere);
+                let global = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask | presses, &elsewhere);
                 let local = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &here) };
                 if let (Some(global), Some(local)) = (global, local) {
                     *monitors = Some([global, local]);
@@ -257,10 +345,39 @@ fn track_pointer(app: &AppHandle) {
     sync_activity(app);
 }
 
+/// Whether losing focus should leave the island as it is. A glance never holds
+/// focus. The full view can lose it without a click: when the pointer nears the
+/// top edge over a full-screen app, macOS brings that app forward to reveal its
+/// menu bar, and the island's own toolbar sits on that edge. So focus lost with
+/// the pointer on the island isn't the user leaving.
+pub fn keeps_open_without_focus(app: &AppHandle) -> bool {
+    let state = app.state::<State>();
+    let layout = *state.layout.lock().unwrap();
+    let Some(notch) = layout.notch else { return false };
+    let hit = *state.hit.lock().unwrap();
+    match layout.mode {
+        Mode::Preview => true,
+        // It opens by itself to ask where to live, so it waits for a click.
+        Mode::Expanded if !state.asked.load(Ordering::Relaxed) => true,
+        Mode::Expanded => notch.contains(NSEvent::mouseLocation(), hit.width, hit.height + HOVER_SLOP),
+        Mode::Compact => false,
+    }
+}
+
+/// Closes the full view on a click in another app, which focus alone can miss
+/// once the island has stayed open without it.
+fn clicked_elsewhere(app: &AppHandle) {
+    let inside = app.state::<State>().hit.lock().unwrap().inside;
+    let menu_open = app.state::<popover::PopoverState>().popup_menu_open.load(Ordering::SeqCst);
+    if open(app) && !inside && !menu_open {
+        popover::hide(app);
+    }
+}
+
 fn refresh_displays(app: &AppHandle) {
     let Some(window) = app.get_webview_window(popover::LABEL) else { return };
     let state = app.state::<State>();
-    let notch = Notch::find();
+    let notch = if state.in_menu_bar.load(Ordering::Relaxed) { None } else { Notch::find() };
     let layout = {
         let mut layout = state.layout.lock().unwrap();
         if layout.notch == notch { return; }

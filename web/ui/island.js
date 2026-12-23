@@ -103,6 +103,7 @@ export function createIsland({ api, views, initial }) {
   // the battery ring flows into the battery row and the controls resolve
   // around them, all on the island's own spring.
   function morph() {
+    if (!presentation) return; // without an island the panel is always shown
     const p = Math.min(Math.max(open, 0), 1);
     const fade = (from, to) => Math.min(Math.max((p - from) / (to - from), 0), 1);
     const g = geometry;
@@ -232,15 +233,20 @@ export function createIsland({ api, views, initial }) {
       if (next.mode === 'expanded' && previous?.mode !== 'expanded') {
         // A click on an existing control pins the preview without stealing
         // focus from that control.
-        if (!panel.contains(document.activeElement)) trigger.focus({ preventScroll: true });
+        // The ring is for keyboard focus; here it would sit over the toolbar.
+        if (!panel.contains(document.activeElement)) trigger.focus({ preventScroll: true, focusVisible: false });
       }
       measure();
       settle(previous?.mode);
       morph();
     } else {
       delete shell.dataset.mode;
-      for (const el of [island, shape, ...flares]) el.removeAttribute('style');
+      cancelAnimationFrame(frame);
+      frame = 0;
+      for (const el of [island, shape, panel, ...flares]) el.removeAttribute('style');
       spring = null;
+      // The app shell forgets the island's size with the island.
+      reported = '';
     }
     if (snapshot) render(snapshot);
   }
