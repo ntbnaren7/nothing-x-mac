@@ -74,7 +74,10 @@ jobs:
           Copy-Item "release-files/$file" serve/
           Set-Content serve/SHA256SUMS.txt "$sum  $file" -Encoding ascii
           $server = Start-Process python -ArgumentList '-m','http.server','8975','--bind','127.0.0.1','--directory','serve' -PassThru -WindowStyle Hidden
-          Start-Sleep 3
+          for ($i = 0; $i -lt 60; $i++) {
+            try { Invoke-WebRequest http://127.0.0.1:8975/SHA256SUMS.txt -UseBasicParsing | Out-Null; break }
+            catch { Start-Sleep 1 }
+          }
           $env:NOTHINGX_RELEASE = 'http://127.0.0.1:8975'
           $env:NOTHINGX_NO_OPEN = '1'
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nothing X Windows'
